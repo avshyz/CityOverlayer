@@ -1087,7 +1087,7 @@ function renderCities() {
   // each square eases from where it is (mid-change if clicked again quickly) to its new size and opacity
   for (const k of ['base', 'over']) {
     const sq = $(`#cities .glyph i.${k}`), from = sqNow[k] || (lastHero && lastHero[k]);
-    if (sq && from && squares && cssText(from) !== cssText(squares[k])) play(sq, [from, squares[k]], 240, SNAP);
+    if (sq && from && squares && cssText(from) !== cssText(squares[k])) play(sq, [from, squares[k]], 400, SNAP); // longer than the rest: the change is meant to be watched
   }
   lastHero = squares;
 }
