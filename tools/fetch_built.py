@@ -1,0 +1,199 @@
+"""Built-up area per district from OSM land use (OpenFreeMap vector tiles, OpenMapTiles schema).
+Usage: python3 fetch_built.py RAW_DIR TILE_URL_TEMPLATE
+Rasterises built land use and each district onto one grid (about 25 m cells) and counts the overlap.
+Writes RAW_DIR/built.json: {city: {unit_id: {"b": built km2, "bi": built km2 inside Berlin's ring}}}."""
+import gzip, json, math, os, sys, time, urllib.request
+
+RAW, TEMPLATE = sys.argv[1], sys.argv[2]
+Z, CELLS = 12, 256            # grid cells per tile side
+N = (2 ** Z) * CELLS
+UA = "city-overlay-builder/0.1"
+BUILT = {"residential", "commercial", "industrial", "retail", "garages", "school", "university", "college",
+         "kindergarten", "library", "hospital", "railway", "bus_station"}
+# Mapped open space is taken back out, because in some cities one residential polygon blankets everything.
+OPEN_LANDUSE = {"cemetery", "pitch", "playground", "track", "zoo", "quarry"}
+OPEN_LAYERS = {"landcover", "park", "water"}
+
+
+def varint(buf, i):
+    shift = result = 0
+    while True:
+        b = buf[i]; i += 1
+        result |= (b & 0x7F) << shift
+        if not b & 0x80:
+            return result, i
+        shift += 7
+
+
+def fields(buf):
+    i, n = 0, len(buf)
+    while i < n:
+        key, i = varint(buf, i)
+        fn, wt = key >> 3, key & 7
+        if wt == 0: v, i = varint(buf, i)
+        elif wt == 2:
+            l, i = varint(buf, i); v = buf[i:i + l]; i += l
+        elif wt == 5: v = buf[i:i + 4]; i += 4
+        elif wt == 1: v = buf[i:i + 8]; i += 8
+        else: raise ValueError(wt)
+        yield fn, wt, v
+
+
+def packed(buf):
+    i, out = 0, []
+    while i < len(buf):
+        v, i = varint(buf, i); out.append(v)
+    return out
+
+
+zz = lambda n: (n >> 1) ^ -(n & 1)
+
+
+def landuse_rings(tile):
+    """Yield (kind, rings, extent) per polygon feature, kind 'built' or 'open'; rings in tile units, filled even-odd."""
+    for fn, _, layer in fields(tile):
+        if fn != 3: continue
+        name, keys, values, feats, extent = None, [], [], [], 4096
+        for f, wt, v in fields(layer):
+            if f == 1: name = v.decode()
+            elif f == 2: feats.append(v)
+            elif f == 3: keys.append(v.decode())
+            elif f == 4:
+                val = None
+                for vf, vwt, vv in fields(v):
+                    val = vv.decode() if vf == 1 else vv
+                values.append(val)
+            elif f == 5: extent = v
+        if name != "landuse" and name not in OPEN_LAYERS: continue
+        for feat in feats:
+            tags, gtype, geom = [], 0, []
+            for f, wt, v in fields(feat):
+                if f == 2: tags = packed(v)
+                elif f == 3: gtype = v
+                elif f == 4: geom = packed(v)
+            props = {keys[tags[i]]: values[tags[i + 1]] for i in range(0, len(tags), 2)}
+            if gtype != 3: continue
+            if name in OPEN_LAYERS or props.get("class") in OPEN_LANDUSE: kind = "open"
+            elif props.get("class") in BUILT: kind = "built"
+            else: continue
+            rings, ring, x, y, i = [], [], 0, 0, 0
+            while i < len(geom):
+                cmd, count = geom[i] & 7, geom[i] >> 3; i += 1
+                if cmd == 7:
+                    if ring: rings.append(ring)
+                    ring = []
+                    continue
+                for _ in range(count):
+                    x += zz(geom[i]); y += zz(geom[i + 1]); i += 2
+                    if cmd == 1: ring = []
+                    ring.append((x, y))
+            yield kind, rings, extent
+
+
+def gx(lon): return (lon + 180) / 360 * N
+def gy(lat): return (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * N
+def lat_of(y): return math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / N))))
+
+
+def spans(rings, y0, h):
+    """Even-odd scanline fill of rings (grid coords). Yields (row, x_start, x_end) for cell centres inside."""
+    edges = []
+    for r in rings:
+        for k in range(len(r)):
+            (x1, y1), (x2, y2) = r[k - 1], r[k]
+            if y1 != y2:
+                edges.append((x1, y1, x2, y2) if y1 < y2 else (x2, y2, x1, y1))
+    if not edges: return
+    lo = max(0, int(math.floor(min(e[1] for e in edges) - y0)))
+    hi = min(h - 1, int(math.ceil(max(e[3] for e in edges) - y0)))
+    for row in range(lo, hi + 1):
+        yc = row + y0 + 0.5
+        xs = sorted(x1 + (yc - y1) * (x2 - x1) / (y2 - y1) for x1, y1, x2, y2 in edges if y1 <= yc < y2)
+        for a, b in zip(xs[::2], xs[1::2]):
+            yield row, int(math.ceil(a - 0.5)), int(math.floor(b - 0.5))  # cells whose centre lies in [a, b]
+
+
+def fetch(tx, ty):
+    cache = os.path.join(RAW, "tiles", "%d_%d_%d.pbf" % (Z, tx, ty))
+    if os.path.exists(cache):
+        return open(cache, "rb").read()
+    data = download(tx, ty)
+    os.makedirs(os.path.dirname(cache), exist_ok=True)
+    open(cache, "wb").write(data)
+    time.sleep(0.05)
+    return data
+
+
+def download(tx, ty):
+    url = TEMPLATE.replace("{z}", str(Z)).replace("{x}", str(tx)).replace("{y}", str(ty))
+    for attempt in range(3):
+        try:
+            data = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=60).read()
+            return gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data
+        except Exception as e:
+            err = e; time.sleep(2)
+    raise err
+
+
+def polys_of(g): return [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]
+
+
+def load(name): return json.load(open(os.path.join(RAW, name)))["features"]
+
+
+CITIES = {
+    "berlin": [("b" + f["properties"]["sch"][6:], f["geometry"]) for f in load("berlin_ortsteile.json")],
+    "vienna": [("v%02d" % f["properties"]["BEZNR"], f["geometry"]) for f in load("vienna_bezirke.json")],
+    "telaviv": [("t%d" % f["properties"]["osm_id"], f["geometry"]) for f in load("il_munis.json")],
+    "haifa": [("h%d" % f["properties"]["osm_id"], f["geometry"]) for f in load("haifa_munis.json")],
+    "ashdod": [("a1", f["geometry"]) for f in load("ashdod_clean.json")],
+    "weimar": [("w1", f["geometry"]) for f in load("weimar.json")],
+}
+RING = [poly for f in load("berlin_uz.json") for poly in polys_of(f["geometry"])]
+
+out = {}
+for city, units in CITIES.items():
+    pts = [p for _, g in units for poly in polys_of(g) for p in poly[0]]
+    x0, x1 = int(gx(min(p[0] for p in pts))) - 1, int(gx(max(p[0] for p in pts))) + 2
+    y0, y1 = int(gy(max(p[1] for p in pts))) - 1, int(gy(min(p[1] for p in pts))) + 2
+    w, h = x1 - x0, y1 - y0
+    built = [bytearray(w) for _ in range(h)]
+    openg = [bytearray(w) for _ in range(h)]
+    ntiles = 0
+    for tx in range(x0 // CELLS, x1 // CELLS + 1):
+        for ty in range(y0 // CELLS, y1 // CELLS + 1):
+            ntiles += 1
+            for kind, rings, extent in landuse_rings(fetch(tx, ty)):
+                k = CELLS / extent
+                grid = [[(tx * CELLS + px * k - x0, ty * CELLS + py * k) for px, py in r] for r in rings]
+                target = built if kind == "built" else openg
+                for row, a, b in spans(grid, y0, h):
+                    a, b = max(a, 0), min(b, w - 1)
+                    if b >= a: target[row][a:b + 1] = b"\x01" * (b - a + 1)
+    built = [bytearray(1 if s and not o else 0 for s, o in zip(br, orow)) for br, orow in zip(built, openg)]
+    ring = [bytearray(w) for _ in range(h)]
+    if city == "berlin":
+        for poly in RING:
+            for row, a, b in spans([[(gx(p[0]) - x0, gy(p[1])) for p in r] for r in poly], y0, h):
+                a, b = max(a, 0), min(b, w - 1)
+                if b >= a: ring[row][a:b + 1] = b"\x01" * (b - a + 1)
+    res = {}
+    for uid, geom in units:
+        tot = bu = bi = 0.0
+        for poly in polys_of(geom):
+            for row, a, b in spans([[(gx(p[0]) - x0, gy(p[1])) for p in r] for r in poly], y0, h):
+                a, b = max(a, 0), min(b, w - 1)
+                if b < a: continue
+                cell = (40075.016686 / N * math.cos(math.radians(lat_of(row + y0 + 0.5)))) ** 2  # km2 per cell
+                seg = built[row][a:b + 1]
+                tot += (b - a + 1) * cell
+                bu += seg.count(1) * cell
+                if city == "berlin":
+                    rs = ring[row][a:b + 1]
+                    bi += sum(1 for s, r in zip(seg, rs) if s and r) * cell
+        e = res.setdefault(uid, {"b": 0.0, "bi": 0.0, "t": 0.0})
+        e["b"] += bu; e["bi"] += bi; e["t"] += tot
+    out[city] = {k: {"b": round(v["b"], 3), **({"bi": round(v["bi"], 3)} if city == "berlin" else {})} for k, v in res.items()}
+    T = sum(v["t"] for v in res.values()); B = sum(v["b"] for v in res.values())
+    print("%-8s tiles %3d  area %7.1f km2  built-up %6.1f km2 (%.0f%%)" % (city, ntiles, T, B, 100 * B / T), flush=True)
+json.dump(out, open(os.path.join(RAW, "built.json"), "w"))

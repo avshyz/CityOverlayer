@@ -1,0 +1,1665 @@
+(() => {
+'use strict';
+
+// Three stacked Leaflet maps share one viewport:
+//   mapA  base city tiles + fill; the only one that receives input
+//   mapB  overlay city (tiles, shapes, labels, commutes) in its own coordinates
+//   mapT  base city lines, labels and commutes, so they stay above the overlay's tiles
+// mapB is kept at the same ground resolution as mapA, which is what makes the overlay true to scale.
+
+const pc = window.polygonClipping;
+const CRS = L.CRS.EPSG3857;
+const EARTH = 40075016.686;
+const COLORS = { base: '#2563eb', over: '#ea580c' };
+const ROUTE = { base: '#1e3a8a', over: '#9a3412' };
+const ROLE_NAME = { base: 'Base', over: 'Overlay' };
+const ROLE_TIP = { base: 'Base: the city underneath', over: 'Overlay: drag it on the map' };
+// How far out an extent reaches: a core dot with the rings it takes in drawn solid, the rest faint.
+function extentIcon(level, count) {
+  const radii = Array.from({ length: count - 1 }, (_, i) => 4 + (i + 1) * 6.5 / (count - 1));
+  return `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/>${radii.map((r, i) => `<circle cx="12" cy="12" r="${r.toFixed(2)}"${i < level ? '' : ' opacity=".28"'}/>`).join('')}</svg>`;
+}
+const STORE = 'city-overlay.v1';
+const TILES = {
+  osm: { label: 'OpenStreetMap', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, credit: '© OpenStreetMap contributors' },
+  street: { label: 'Esri Street', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', max: 19, credit: 'Tiles © Esri' },
+  gray: { label: 'Light grey', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', max: 16, credit: 'Tiles © Esri' },
+};
+const MODE_LABEL = { car: 'Car', bike: 'Bike', foot: 'Walk', line: 'Line' };
+const MODE_BY = { car: 'by car, no traffic', bike: 'by bike', foot: 'on foot', line: '' };
+const OSRM = { car: 'routed-car', bike: 'routed-bike', foot: 'routed-foot' };
+const TLV_INNER = new Set(['Ramat Gan', 'Givatayim', 'Bnei Brak', 'Holon', 'Bat Yam']);
+const TLV_TIER = { tlv: 'Tel Aviv', district: 'Tel Aviv District', greater: 'Outer Gush Dan' };
+const HAIFA_TIER = { haifa: 'Haifa', krayot: 'The Krayot', ring: 'Nesher and Tirat Carmel' };
+const ICON = {
+  swap: '<svg viewBox="0 0 24 24"><path d="m21 16-4 4-4-4M17 20V4M3 8l4-4 4 4M7 4v16"/></svg>',
+  pin: '<svg viewBox="0 0 24 24"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>',
+  x: '<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+  back: '<svg viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>',
+  edit: '<svg viewBox="0 0 24 24"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>',
+  // two stacked sheets: the filled one is the role
+  base: '<svg viewBox="0 0 24 24"><path d="M12 2.5 21 7l-9 4.5L3 7z" opacity=".45"/><path d="M12 12.5 21 17l-9 4.5L3 17z" fill="currentColor"/></svg>',
+  over: '<svg viewBox="0 0 24 24"><path d="M12 12.5 21 17l-9 4.5L3 17z" opacity=".45"/><path d="M12 2.5 21 7l-9 4.5L3 7z" fill="currentColor"/></svg>',
+  area: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2.5" stroke-dasharray="4.2 3.4"/></svg>',
+  built: '<svg viewBox="0 0 24 24"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4M10 10h4M10 14h4M10 18h4"/></svg>',
+  route: '<svg viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>',
+};
+const PIN_ICONS = {
+  pin: ICON.pin,
+  home: '<svg viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  work: '<svg viewBox="0 0 24 24"><path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/></svg>',
+  heart: '<svg viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>',
+  star: '<svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+  coffee: '<svg viewBox="0 0 24 24"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><path d="M6 1v3M10 1v3M14 1v3"/></svg>',
+  shop: '<svg viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>',
+  friends: '<svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+  book: '<svg viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>',
+  flag: '<svg viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></svg>',
+};
+
+const CITIES = {
+  berlin: {
+    name: 'Berlin', center: [52.5219, 13.4132],
+    presets: [
+      { id: 'all', label: 'All of Berlin', test: () => true },
+      { id: 'ring', label: 'Inside the S-Bahn ring', test: u => u.inRing },
+      { id: 'mitte', label: 'Mitte district only', test: u => u.group === 'Mitte' },
+    ],
+    listGroup: u => u.group,
+    partText: u => (u.part === 'in' ? 'inside ring' : u.part === 'out' ? 'outside ring' : ''),
+  },
+  vienna: {
+    name: 'Vienna', center: [48.2085, 16.3731],
+    presets: [
+      { id: 'all', label: 'All of Vienna', test: () => true },
+      { id: 'inner', label: 'Inner districts (1–9)', test: u => u.num <= 9 },
+      { id: 'first', label: 'Innere Stadt (1st) only', test: u => u.num === 1 },
+    ],
+    unitText: u => `${u.num}. ${u.name}`,
+  },
+  telaviv: {
+    name: 'Tel Aviv', center: [32.0779, 34.7741],
+    presets: [
+      { id: 'proper', label: 'Tel Aviv–Yafo proper', test: u => u.tier === 'tlv' },
+      { id: 'inner', label: 'Tel Aviv + inner ring', test: u => u.tier === 'tlv' || TLV_INNER.has(u.name) },
+      { id: 'district', label: 'Tel Aviv District', test: u => u.tier !== 'greater' },
+      { id: 'gushdan', label: 'All of Gush Dan', test: () => true },
+    ],
+    listGroup: u => TLV_TIER[u.tier],
+  },
+  haifa: {
+    name: 'Haifa', center: [32.8184, 34.9988],
+    presets: [
+      { id: 'proper', label: 'Haifa proper', test: u => u.tier === 'haifa' },
+      { id: 'krayot', label: 'Haifa + the Krayot', test: u => u.tier !== 'ring' },
+      { id: 'metro', label: 'Haifa, Krayot, Nesher, Tirat Carmel', test: () => true },
+    ],
+    listGroup: u => HAIFA_TIER[u.tier],
+  },
+  ashdod: {
+    name: 'Ashdod', center: [31.7925, 34.6455],
+    presets: [{ id: 'all', label: 'All of Ashdod', test: () => true }],
+  },
+  weimar: {
+    name: 'Weimar', center: [50.9795, 11.3297],
+    presets: [{ id: 'all', label: 'All of Weimar', test: () => true }],
+  },
+};
+
+// ---------- geometry (coordinates are [lng, lat]; a geom is a MultiPolygon array) ----------
+const rad = d => d * Math.PI / 180;
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+// Kilometres per degree of longitude / latitude on the WGS84 ellipsoid at a given latitude.
+function kmPerDeg(lat) {
+  const f = rad(lat);
+  return [111.41513 * Math.cos(f) - 0.09455 * Math.cos(3 * f), 111.13209 - 0.56605 * Math.cos(2 * f) + 0.0012 * Math.cos(4 * f)];
+}
+function ringArea(ring) { // km²
+  let lat0 = 0;
+  for (const p of ring) lat0 += p[1];
+  const [kx, ky] = kmPerDeg(lat0 / ring.length);
+  let a = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    a += ring[j][0] * kx * ring[i][1] * ky - ring[i][0] * kx * ring[j][1] * ky;
+  }
+  return Math.abs(a) / 2;
+}
+function ringPerimeter(ring) { // km
+  let d = 0;
+  for (let i = 1; i < ring.length; i++) d += distKm(ring[i - 1], ring[i]);
+  return d;
+}
+function distKm(a, b) {
+  const [kx, ky] = kmPerDeg((a[1] + b[1]) / 2);
+  return Math.hypot((a[0] - b[0]) * kx, (a[1] - b[1]) * ky);
+}
+const polyArea = poly => poly.reduce((s, r, i) => s + (i ? -1 : 1) * ringArea(r), 0);
+const geomArea = g => g.reduce((s, p) => s + polyArea(p), 0);
+
+function inRing(pt, ring) {
+  let c = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    if ((a[1] > pt[1]) !== (b[1] > pt[1]) && pt[0] < (b[0] - a[0]) * (pt[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
+  }
+  return c;
+}
+function inPoly(pt, poly) {
+  if (!inRing(pt, poly[0])) return false;
+  for (let i = 1; i < poly.length; i++) if (inRing(pt, poly[i])) return false;
+  return true;
+}
+const inGeom = (pt, g) => g.some(p => inPoly(pt, p));
+const inBox = (pt, b) => pt[0] >= b[0] && pt[0] <= b[2] && pt[1] >= b[1] && pt[1] <= b[3];
+
+function bboxOf(g) {
+  const b = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const poly of g) for (const p of poly[0]) {
+    if (p[0] < b[0]) b[0] = p[0];
+    if (p[1] < b[1]) b[1] = p[1];
+    if (p[0] > b[2]) b[2] = p[0];
+    if (p[1] > b[3]) b[3] = p[1];
+  }
+  return b;
+}
+
+// Most interior point of the largest polygon: a label there sits inside odd shapes too.
+function visualCenter(g) {
+  let poly = g[0], best = -1;
+  for (const p of g) { const a = polyArea(p); if (a > best) { best = a; poly = p; } }
+  const [x0, y0, x1, y1] = bboxOf([poly]);
+  const kx = Math.cos(rad((y0 + y1) / 2));
+  const edgeDist = (x, y) => {
+    let m = Infinity;
+    for (const r of poly) for (let i = 1; i < r.length; i++) {
+      const ax = (r[i - 1][0] - x) * kx, ay = r[i - 1][1] - y, bx = (r[i][0] - x) * kx, by = r[i][1] - y;
+      const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+      const t = l2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0;
+      const d = (ax + t * dx) ** 2 + (ay + t * dy) ** 2;
+      if (d < m) m = d;
+    }
+    return m;
+  };
+  let pt = null, far = -1;
+  const scan = (ax, ay, bx, by, n) => {
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const x = ax + (bx - ax) * (i + 0.5) / n, y = ay + (by - ay) * (j + 0.5) / n;
+      if (!inPoly([x, y], poly)) continue;
+      const d = edgeDist(x, y);
+      if (d > far) { far = d; pt = [x, y]; }
+    }
+  };
+  scan(x0, y0, x1, y1, 14);
+  if (pt) { const sx = (x1 - x0) / 14, sy = (y1 - y0) / 14, [cx, cy] = pt; scan(cx - sx, cy - sy, cx + sx, cy + sy, 6); }
+  return pt || [(x0 + x1) / 2, (y0 + y1) / 2];
+}
+
+const round6 = g => g.map(poly => poly.map(r => r.map(p => [Math.round(p[0] * 1e6) / 1e6, Math.round(p[1] * 1e6) / 1e6])));
+
+const dissolveCache = new Map();
+function dissolve(key, geoms) {
+  if (dissolveCache.has(key)) return dissolveCache.get(key);
+  let out;
+  if (!geoms.length) out = [];
+  else if (geoms.length === 1) out = geoms[0];
+  else {
+    try {
+      out = pc.union(geoms[0], ...geoms.slice(1))
+        .map(poly => poly.filter((r, i) => i === 0 || ringArea(r) > 0.02)) // drop sliver holes
+        .filter(poly => ringArea(poly[0]) > 0.005);
+    } catch (e) {
+      console.warn('union failed', e);
+      out = geoms.flat();
+    }
+  }
+  dissolveCache.set(key, out);
+  return out;
+}
+
+// Berlin only: cut each Ortsteil along the S-Bahn ring so "inside the ring" is exact.
+function splitByRing(units, ring, parents) {
+  const tidy = g => round6(g.filter(p => {
+    const a = ringArea(p[0]);
+    if (a < 0.03) return false;
+    const per = ringPerimeter(p[0]);
+    return !(a < 0.3 && a / (per * per) < 0.004); // thin slivers where the ring hugs a border
+  }));
+  const out = [];
+  for (const u of units) {
+    let inn = [], outer = [];
+    try {
+      inn = tidy(pc.intersection(u.geom, ring));
+      outer = tidy(pc.difference(u.geom, ring));
+    } catch (e) { console.warn('ring split failed for', u.name, e); }
+    const ai = geomArea(inn), ao = geomArea(outer), min = Math.max(0.03, 0.015 * geomArea(u.geom));
+    if (ai < min) { out.push({ ...u, inRing: false }); continue; }
+    if (ao < min) { out.push({ ...u, inRing: true }); continue; }
+    const builtIn = Math.min(u.built, u.builtIn || 0);
+    parents[u.id] = { geom: u.geom, kids: [u.id + 'i', u.id + 'o'], built: u.built };
+    out.push({ ...u, id: u.id + 'i', parent: u.id, part: 'in', inRing: true, geom: inn, built: builtIn });
+    out.push({ ...u, id: u.id + 'o', parent: u.id, part: 'out', inRing: false, geom: outer, built: u.built - builtIn });
+  }
+  return out;
+}
+
+// Coastal cities: municipal boundaries run out to sea, so cut the water off.
+function clipSea(units, sea) {
+  const boxes = sea.map(p => bboxOf([p]));
+  for (const u of units) {
+    const b = bboxOf(u.geom);
+    const near = sea.filter((p, i) => b[0] < boxes[i][2] && b[2] > boxes[i][0] && b[1] < boxes[i][3] && b[3] > boxes[i][1]);
+    if (!near.length) continue;
+    try {
+      const land = round6(pc.difference(u.geom, ...near.map(p => [p]))).filter(p => ringArea(p[0]) > 0.005);
+      if (land.length) u.geom = land;
+    } catch (e) { console.warn('sea clip failed for', u.name, e); }
+  }
+}
+
+// ---------- city data ----------
+const city = {};
+for (const [id, meta] of Object.entries(CITIES)) {
+  const raw = window.CITY_DATA[id];
+  // built: km² of built-up land (OSM land use minus mapped open space), from tools/fetch_built.py
+  let units = raw.units.map(u => ({ id: u.id, name: u.name, group: u.group, num: u.num, tier: u.tier, geom: u.g, built: u.b || 0, builtIn: u.bi }));
+  const parents = {};
+  if (raw.ring) units = splitByRing(units, raw.ring, parents);
+  if (raw.sea) clipSea(units, raw.sea);
+  for (const u of units) { u.area = geomArea(u.geom); u.bbox = bboxOf(u.geom); }
+  const bbox = units.reduce((b, u) => [Math.min(b[0], u.bbox[0]), Math.min(b[1], u.bbox[1]), Math.max(b[2], u.bbox[2]), Math.max(b[3], u.bbox[3])],
+    [Infinity, Infinity, -Infinity, -Infinity]);
+  // presets ordered from the tightest definition of the city to the widest
+  const sized = meta.presets.map(p => ({ ...p, area: units.filter(p.test).reduce((sum, u) => sum + u.area, 0) })).sort((a, b) => a.area - b.area);
+  city[id] = {
+    id, unitText: u => u.name, partText: () => '', ...meta, presets: sized,
+    units, parents, bbox, byId: new Map(units.map(u => [u.id, u])),
+  };
+}
+
+// ---------- state ----------
+const saved = loadState();
+const state = Object.assign({
+  base: 'berlin', over: 'telaviv', detail: 'outline', street: false,
+  sel: {}, fill: 0.3, style: 'osm', rings: false, lock: false,
+  anchor: null, commutes: [], pins: [], hinted: false, stat: 'area',
+}, saved);
+if (saved.view) { // settings saved by the first version of this page
+  state.detail = saved.view === 'districts' || (saved.view === 'map' && saved.mapDistricts) ? 'districts' : 'outline';
+  state.street = saved.view === 'map';
+}
+for (const k of ['view', 'level', 'opacity', 'clip', 'mapDistricts']) delete state[k];
+if (!city[state.base]) state.base = 'berlin';
+if (!city[state.over] || state.over === state.base) state.over = state.base === 'telaviv' ? 'berlin' : 'telaviv';
+if (!TILES[state.style]) state.style = 'osm';
+state.commutes = (state.commutes || []).filter(c => city[c.city]);
+state.pins = (state.pins || []).filter(p => city[p.city]);
+if (!state.anchor) resetAnchor();
+
+let edit = state.edit === 'base' || state.edit === 'over' ? state.edit : null; // role whose areas are being picked
+let pick = null;   // { id, place } commute end or pin being placed on the map
+let ready = false;
+const V = {};      // per role: { c, sel, eff, merged, area, bbox }
+const labelItems = { base: [], over: [] };
+let chipItems = [];
+const hover = { role: null, id: null, layer: null };
+const stage = $('#stage');
+
+function loadState() {
+  try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; }
+}
+function save() {
+  state.edit = edit;
+  try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { /* storage unavailable */ }
+}
+function resetAnchor() {
+  const a = city[state.base].center, b = city[state.over].center;
+  state.anchor = { a: { lat: a[0], lng: a[1] }, b: { lat: b[0], lng: b[1] } };
+}
+
+const defaultPreset = cid => CITIES[cid].presets[0].id;
+function selState(cid) {
+  const s = state.sel[cid];
+  return s && (s.preset === 'custom' || city[cid].presets.some(p => p.id === s.preset)) ? s : { preset: defaultPreset(cid) };
+}
+function selectionOf(cid) {
+  const c = city[cid], s = selState(cid);
+  if (s.preset === 'custom') return new Set((s.ids || []).filter(i => c.byId.has(i)));
+  const p = c.presets.find(x => x.id === s.preset) || c.presets.find(x => x.id === defaultPreset(cid));
+  return new Set(c.units.filter(p.test).map(u => u.id));
+}
+
+// Selected units, with both halves of a ring-split Ortsteil folded back into the whole.
+function effective(c, sel) {
+  const out = [], done = new Set();
+  for (const u of c.units) {
+    if (!sel.has(u.id)) continue;
+    const p = u.parent && c.parents[u.parent];
+    if (p && p.kids.every(k => sel.has(k))) {
+      if (!done.has(u.parent)) { done.add(u.parent); out.push({ key: u.parent, group: u.group, geom: p.geom, built: p.built }); }
+      continue;
+    }
+    out.push({ key: u.id, group: u.group, geom: u.geom, built: u.built });
+  }
+  return out;
+}
+function compute(role) {
+  const c = city[state[role]], sel = selectionOf(c.id), eff = effective(c, sel);
+  const merged = dissolve(c.id + '|' + eff.map(e => e.key).join(','), eff.map(e => e.geom));
+  const area = geomArea(merged), built = Math.min(area, eff.reduce((s, e) => s + e.built, 0));
+  V[role] = { c, sel, eff, merged, area, built, bbox: merged.length ? bboxOf(merged) : c.bbox };
+}
+// Districts as drawn and named: Bezirke for Berlin, the units themselves elsewhere.
+function groupsOf(v) {
+  const m = new Map();
+  for (const e of v.eff) { if (!m.has(e.group)) m.set(e.group, []); m.get(e.group).push(e); }
+  return [...m].map(([name, es]) => {
+    const key = v.c.id + '|g|' + es.map(e => e.key).join(',');
+    const geom = dissolve(key, es.map(e => e.geom));
+    return { key, name, geom, area: geomArea(geom) };
+  });
+}
+const roleOf = cid => (cid === state.base ? 'base' : cid === state.over ? 'over' : null);
+
+// ---------- maps ----------
+const common = { zoomControl: false, attributionControl: false, zoomAnimation: false, fadeAnimation: false, markerZoomAnimation: false, boxZoom: false, keyboard: false };
+const slave = { ...common, zoomSnap: 0, minZoom: 0, maxZoom: 24, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, touchZoom: false };
+const mapA = L.map('mapA', { ...common, zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 100, minZoom: 7, maxZoom: 18 });
+const mapB = L.map('mapB', slave);
+const mapT = L.map('mapT', slave);
+L.control.scale({ imperial: false, maxWidth: 120 }).addTo(mapT);
+
+function mkLayers(map, names) {
+  const o = {};
+  names.forEach((n, i) => {
+    map.createPane(n).style.zIndex = 410 + i * 10;
+    o[n] = { r: L.svg({ pane: n, padding: 0.6 }), g: L.layerGroup().addTo(map) };
+  });
+  return o;
+}
+const LA = mkLayers(mapA, ['fill']);
+const LB = mkLayers(mapB, ['fill', 'lines', 'commute']);
+const LT = mkLayers(mapT, ['lines', 'commute']);
+const LAY = {
+  base: { fill: LA.fill, lines: LT.lines, commute: LT.commute, labels: L.layerGroup().addTo(mapT), map: mapT },
+  over: { fill: LB.fill, lines: LB.lines, commute: LB.commute, labels: L.layerGroup().addTo(mapB), map: mapB },
+};
+// Route chips and A/B pins of both cities live on the top map so nothing covers them;
+// the overlay's are converted into base coordinates and follow it when it is dragged.
+const chipsG = L.layerGroup().addTo(mapT);
+const ringsG = L.layerGroup().addTo(mapT);
+const tiles = L.tileLayer('', { maxZoom: 24 });
+
+// Mercator stretches by 1/cos(lat), so the overlay map runs at a fractional zoom offset
+// that cancels the difference between the two cities' latitudes.
+const stretch = cid => 1 / Math.cos(rad(city[cid].center[0]));
+function xf() {
+  const kA = stretch(state.base), kB = stretch(state.over);
+  return { s: kB / kA, dz: Math.log2(kA / kB), pa: CRS.project(L.latLng(state.anchor.a)), pb: CRS.project(L.latLng(state.anchor.b)) };
+}
+function aToB(ll) {
+  const t = xf(), p = CRS.project(L.latLng(ll));
+  return CRS.unproject(L.point(t.pb.x + (p.x - t.pa.x) * t.s, t.pb.y + (p.y - t.pa.y) * t.s));
+}
+function bToA(ll) {
+  const t = xf(), p = CRS.project(L.latLng(ll));
+  return CRS.unproject(L.point(t.pa.x + (p.x - t.pb.x) / t.s, t.pa.y + (p.y - t.pb.y) / t.s));
+}
+function syncSlaves() {
+  if (!ready) return;
+  const c = mapA.getCenter(), z = mapA.getZoom();
+  mapT.setView(c, z, { animate: false });
+  mapB.setView(aToB(c), z + xf().dz, { animate: false });
+}
+mapA.on('move zoom', syncSlaves);
+mapA.on('zoomend', () => { drawRings(); relabel(); });
+window.addEventListener('resize', () => {
+  for (const m of [mapA, mapB, mapT]) m.invalidateSize({ animate: false });
+  syncSlaves();
+  relabel();
+});
+
+// Keep both cities clear of the left column: beside it on wide screens, above it on small ones.
+function viewPadding() {
+  const s = stage.getBoundingClientRect(), p = $('#left').getBoundingClientRect();
+  return p.width < s.width * 0.6
+    ? { paddingTopLeft: [p.right - s.left + 36, 72], paddingBottomRight: [64, 52] }
+    : { paddingTopLeft: [28, 64], paddingBottomRight: [28, s.bottom - p.top + 76] }; // room for the toggles above the sheet
+}
+
+// ---------- motion ----------
+// Framer Motion needs React, so these are the same ideas by hand: one spring easing shared by CSS
+// and script, FLIP layout animations for re-rendered lists, and eased camera and overlay moves.
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SPRING_MS = 560;
+const SPRING = (() => { // a damped spring sampled into a CSS linear() easing; about 4% overshoot
+  const w0 = Math.sqrt(250), z = 23 / (2 * w0), wd = w0 * Math.sqrt(1 - z * z);
+  const at = t => 1 - Math.exp(-z * w0 * t) * (Math.cos(wd * t) + (z * w0 / wd) * Math.sin(wd * t));
+  const pts = Array.from({ length: 41 }, (_, i) => +at(i / 40 * SPRING_MS / 1000).toFixed(4));
+  pts[40] = 1;
+  const css = `linear(${pts.join(', ')})`;
+  return window.CSS && CSS.supports('transition-timing-function', css) ? css : 'cubic-bezier(0.34, 1.3, 0.64, 1)';
+})();
+document.documentElement.style.setProperty('--spring', SPRING);
+function play(el, frames, ms = SPRING_MS, easing = SPRING) {
+  return REDUCED || !el.animate ? null : el.animate(frames, { duration: ms, easing });
+}
+// FLIP: note where keyed children are, re-render, then spring each from its old spot. New ones pop in.
+function flip(box, render) {
+  const before = new Map();
+  box.querySelectorAll('[data-flip]').forEach(el => before.set(el.dataset.flip, el.getBoundingClientRect()));
+  render();
+  box.querySelectorAll('[data-flip]').forEach(el => {
+    const was = before.get(el.dataset.flip), now = el.getBoundingClientRect();
+    if (!was) {
+      if (box.dataset.seen) play(el, [{ opacity: 0, transform: 'translateY(10px) scale(0.92)' }, { opacity: 1, transform: 'none' }]);
+      return;
+    }
+    const dx = was.left - now.left, dy = was.top - now.top;
+    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) play(el, [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }]);
+  });
+  box.dataset.seen = '1';
+}
+function grow(el, h0) { // spring a container from its old height to its new one
+  const h1 = el.offsetHeight;
+  if (h0 && h1 && Math.abs(h1 - h0) > 1) play(el, [{ height: h0 + 'px' }, { height: h1 + 'px' }]);
+}
+
+// A number counts from its last value to the new one. key identifies the number across re-renders.
+const lastNum = new Map();
+function tweenNum(el, key, to, fmt) {
+  const from = lastNum.get(key);
+  lastNum.set(key, to);
+  if (from == null || fmt(from) === fmt(to) || REDUCED || document.hidden) return;
+  const t0 = performance.now();
+  el.textContent = fmt(from);
+  const step = now => {
+    if (!el.isConnected) return; // a newer render replaced it
+    const t = Math.min(1, (now - t0) / 520), k = 1 - Math.pow(1 - t, 3);
+    el.textContent = fmt(from + (to - from) * k);
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+// Text that changed slides in from below while a ghost of the old text leaves upwards.
+const lastText = new Map();
+function swapText(el, key, text = el.textContent) {
+  const was = lastText.get(key);
+  lastText.set(key, text);
+  if (was == null || was === text || REDUCED || !el.offsetParent) return;
+  const r = el.getBoundingClientRect(), pr = el.offsetParent.getBoundingClientRect();
+  let ghost;
+  if (el.tagName === 'SELECT') { // a select cannot be cloned showing other text, so imitate its type
+    const cs = getComputedStyle(el);
+    ghost = document.createElement('span');
+    Object.assign(ghost.style, { font: cs.font, letterSpacing: cs.letterSpacing, color: cs.color, paddingLeft: cs.paddingLeft, lineHeight: r.height + 'px', whiteSpace: 'nowrap' });
+  } else {
+    ghost = el.cloneNode(false);
+    ghost.removeAttribute('data-tip');
+    ghost.style.width = r.width + 'px';
+  }
+  ghost.textContent = was;
+  Object.assign(ghost.style, { position: 'absolute', left: r.left - pr.left + 'px', top: r.top - pr.top + 'px', margin: 0, pointerEvents: 'none' });
+  el.offsetParent.appendChild(ghost);
+  play(ghost, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-9px)' }], 200, 'ease-in');
+  setTimeout(() => ghost.remove(), 190);
+  play(el, [{ opacity: 0, transform: 'translateY(9px)' }, { opacity: 0, transform: 'translateY(9px)', offset: 0.2 }, { opacity: 1, transform: 'none' }], 480);
+}
+// Extent slider: items the new city adds grow in, items it drops shrink away.
+const lastCount = new Map();
+function segItems(seg, key) {
+  const btns = [...seg.querySelectorAll('button[data-preset]')], n = btns.length, was = lastCount.get(key);
+  lastCount.set(key, n);
+  if (was == null || was === n || REDUCED) return;
+  for (let i = was; i < n; i++) play(btns[i], [{ width: '0px', opacity: 0, transform: 'scale(0.4)' }, { width: '32px', opacity: 1, transform: 'none' }], 460);
+  for (let i = n; i < was; i++) {
+    const ghost = document.createElement('button');
+    ghost.className = 'leaving';
+    ghost.tabIndex = -1;
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.innerHTML = extentIcon(i, was);
+    seg.appendChild(ghost);
+    play(ghost, [{ width: '32px', marginLeft: '0px', opacity: 1, transform: 'none' }, { width: '0px', marginLeft: '-2px', opacity: 0, transform: 'scale(0.4)' }], 300, 'ease-in');
+    setTimeout(() => ghost.remove(), 280);
+  }
+}
+
+// Camera: ease the base map to a new view instead of jumping. The other two maps follow each frame.
+let flight = 0, gliding = false;
+function stopGlide() {
+  if (!gliding) return;
+  cancelAnimationFrame(flight);
+  gliding = false;
+  mapA.options.zoomSnap = state.street ? 1 : 0.25;
+}
+function glideTo(center, zoom, ms = 650) {
+  stopGlide();
+  const z0 = mapA.getZoom(), b = CRS.project(L.latLng(center)), size = mapA.getSize();
+  // Another city is too far to pan to across the map: jump there and ease only the zoom level.
+  const far = mapA.project(mapA.getCenter(), z0).distanceTo(mapA.project(L.latLng(center), z0)) > 2.5 * Math.max(size.x, size.y);
+  const a = far ? b : CRS.project(mapA.getCenter());
+  if (REDUCED || document.hidden || (Math.abs(zoom - z0) < 0.01 && a.distanceTo(b) < 1)) { mapA.setView(center, zoom, { animate: false }); return; }
+  gliding = true;
+  mapA.options.zoomSnap = 0;
+  const t0 = performance.now();
+  const step = now => {
+    const t = Math.min(1, (now - t0) / ms), k = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    mapA.setView(CRS.unproject(L.point(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k)), z0 + (zoom - z0) * k, { animate: false });
+    if (t < 1) flight = requestAnimationFrame(step); else stopGlide();
+  };
+  flight = requestAnimationFrame(step);
+}
+stage.addEventListener('pointerdown', stopGlide, true);
+stage.addEventListener('wheel', stopGlide, { capture: true, passive: true });
+
+function targetView(bounds) {
+  const pad = viewPadding(), tl = L.point(pad.paddingTopLeft), br = L.point(pad.paddingBottomRight);
+  const snap = mapA.options.zoomSnap;
+  mapA.options.zoomSnap = 0;
+  const exact = Math.min(mapA.getMaxZoom(), Math.max(mapA.getMinZoom(), mapA.getBoundsZoom(bounds, false, tl.add(br))));
+  mapA.options.zoomSnap = snap;
+  // Street tiles only stay crisp and seamless at whole zoom levels, so take the nearer one
+  // unless that would push the cities well past the edges.
+  const zoom = state.street ? (exact - Math.floor(exact) > 0.6 ? Math.ceil(exact) : Math.floor(exact)) : Math.floor(exact * 4) / 4;
+  const mid = mapA.project(bounds.getSouthWest(), zoom).add(mapA.project(bounds.getNorthEast(), zoom)).divideBy(2);
+  return [mapA.unproject(mid.add(br.subtract(tl).divideBy(2)), zoom), zoom];
+}
+function fitTo(bounds, animate) {
+  const [center, zoom] = targetView(bounds);
+  if (animate) glideTo(center, zoom); else { stopGlide(); mapA.setView(center, zoom, { animate: false }); }
+}
+function bothBounds() {
+  const a = V.base.bbox, b = V.over.bbox;
+  return L.latLngBounds([[a[1], a[0]], [a[3], a[2]]]).extend(bToA([b[1], b[0]])).extend(bToA([b[3], b[2]]));
+}
+function fitAll(animate = true) { fitTo(bothBounds(), animate); }
+
+// Overlay: slide it to a new placement (target is an { a, b } anchor pair) and refit the view as it goes.
+let drift = 0;
+function glideOverlay(target, ms = 560) {
+  cancelAnimationFrame(drift);
+  const now = bToA(target.b), from = CRS.project(now), to = CRS.project(L.latLng(target.a)), keep = state.anchor;
+  state.anchor = target;
+  const view = targetView(bothBounds()); // where the camera should end up
+  state.anchor = keep;
+  const place = ll => { state.anchor = { a: { lat: ll.lat, lng: ll.lng }, b: target.b }; syncSlaves(); followOverlay(); drawRings(); };
+  const finish = () => { place(L.latLng(target.a)); relabel(); renderPlaces(); save(); };
+  if (REDUCED || document.hidden) { finish(); mapA.setView(view[0], view[1], { animate: false }); return; }
+  glideTo(view[0], view[1], ms);
+  const t0 = performance.now();
+  const step = t => {
+    const u = Math.min(1, (t - t0) / ms), k = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+    if (u < 1) { place(CRS.unproject(L.point(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k))); drift = requestAnimationFrame(step); } else finish();
+  };
+  drift = requestAnimationFrame(step);
+}
+
+// ---------- drawing ----------
+const toLL = g => g.map(poly => poly.map(r => r.map(p => [p[1], p[0]])));
+const fmtKm2 = a => (a < 10 ? a.toFixed(1) : Math.round(a).toLocaleString('en')) + ' km²';
+const labelPts = new Map();
+function labelPt(key, geom) {
+  if (!labelPts.has(key)) labelPts.set(key, visualCenter(geom));
+  return labelPts.get(key);
+}
+// A city's name goes at its visual centre, with fallbacks for when the other city's name is there.
+function cityLabelPts(v) {
+  const c = labelPt(v.c.id + '|city|' + v.eff.map(e => e.key).join(','), v.merged);
+  const [x0, y0, x1, y1] = v.bbox, w = x1 - x0, h = y1 - y0;
+  const alts = [[c[0], y0 + h * 0.76], [c[0], y0 + h * 0.24], [x0 + w * 0.26, c[1]], [x0 + w * 0.74, c[1]]];
+  return [c, ...alts.filter(p => inGeom(p, v.merged))];
+}
+function addLabel(role, group, html, cls, pts, opts, store) {
+  const m = L.marker([pts[0][1], pts[0][0]], {
+    interactive: false, keyboard: false,
+    icon: L.divIcon({ className: `lbl ${role} ${cls}`, html: `<span>${html}</span>`, iconSize: [0, 0] }),
+  }).addTo(group);
+  store.push({ m, alts: pts.map(p => L.latLng(p[1], p[0])), map: LAY[role].map, pri: 0, rank: 0, ...opts });
+}
+
+const tint = (hex, k) => '#' + [1, 3, 5].map(i => Math.round(255 + (parseInt(hex.slice(i, i + 2), 16) - 255) * k).toString(16).padStart(2, '0')).join('');
+const hyph = name => (name.length > 15 ? esc(name).replace(/-(?=\S)/, '-<br>') : esc(name));
+// When a city's selection changes, the map shows it as a fade: ground that joins fades in, ground
+// that leaves fades out, the part common to both stays put, and the outlines cross-fade.
+const shapeWas = { base: null, over: null }, settle = { base: 0, over: 0 };
+const diffCache = new Map();
+function shapeDiff(key, a, b) {
+  if (!diffCache.has(key)) {
+    const tidy = g => g.filter(p => ringArea(p[0]) > 0.01);
+    let parts;
+    try { parts = { same: tidy(pc.intersection(a, b)), gained: tidy(pc.difference(b, a)), lost: tidy(pc.difference(a, b)) }; }
+    catch (e) { parts = { same: b, gained: [], lost: [] }; }
+    diffCache.set(key, parts);
+  }
+  return diffCache.get(key);
+}
+function fade(layer, from, to) {
+  const el = layer.getElement && layer.getElement();
+  if (el && el.animate) el.animate([{ opacity: from }, { opacity: to }], { duration: 560, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'both' });
+  return layer;
+}
+function drawRole(role) {
+  const v = V[role], c = v.c, lay = LAY[role], col = COLORS[role];
+  lay.fill.g.clearLayers();
+  lay.lines.g.clearLayers();
+  lay.labels.clearLayers();
+  labelItems[role] = [];
+  // While one city's areas are being picked, the other steps back.
+  const editing = edit === role, dim = !!edit && !editing, districts = state.detail === 'districts';
+  const P = (geom, opts, layer) => L.polygon(toLL(geom), { interactive: false, ...opts, renderer: layer.r }).addTo(layer.g);
+
+  // same city, different selection: animate from the shape that was on screen
+  const key = v.eff.map(e => e.key).join(','), was = shapeWas[role];
+  const morph = was && was.city === c.id && was.key !== key && was.merged.length && v.merged.length && !edit && !REDUCED && !document.hidden ? was : null;
+  shapeWas[role] = { city: c.id, key, merged: v.merged };
+  clearTimeout(settle[role]);
+
+  if (editing) {
+    for (const u of c.units) if (!v.sel.has(u.id)) P(u.geom, { color: '#b9bfc8', weight: 1, opacity: 1, fillColor: '#fff', fillOpacity: 0.85 }, lay.fill);
+  }
+  if (v.merged.length) {
+    // Over the street map the overlay's fill must be see-through. On the plain canvas a flat tint of the
+    // same strength keeps it one colour whether or not the base city is underneath. The base city is
+    // white land on the grey canvas; on the street map it has no fill, and the map outside it is faded.
+    const fill = role === 'over'
+      ? (state.street ? { fillColor: col, fillOpacity: state.fill * 0.6 * (dim ? 0.35 : 1) } : { fillColor: tint(col, state.fill), fillOpacity: dim ? 0.35 : 1 })
+      : (state.street ? null : { fillColor: '#fff', fillOpacity: dim ? 0.5 : 0.94 });
+    if (!fill) {
+      const [x0, y0, x1, y1] = v.bbox;
+      const world = [[y0 - 6, x0 - 9], [y0 - 6, x1 + 9], [y1 + 6, x1 + 9], [y1 + 6, x0 - 9]];
+      L.polygon([world, ...v.merged.map(poly => poly[0].map(p => [p[1], p[0]]))], { interactive: false, renderer: lay.fill.r, stroke: false, fillColor: '#eef1f4', fillOpacity: 0.55 }).addTo(lay.fill.g);
+    } else if (morph) {
+      const parts = shapeDiff(`${c.id}|${morph.key}>${key}`, morph.merged, v.merged);
+      if (parts.same.length) P(parts.same, { stroke: false, ...fill }, lay.fill);
+      if (parts.gained.length) fade(P(parts.gained, { stroke: false, ...fill }, lay.fill), 0, 1);
+      if (parts.lost.length) fade(P(parts.lost, { stroke: false, ...fill }, lay.fill), 1, 0);
+    } else {
+      P(v.merged, { stroke: false, ...fill }, lay.fill);
+    }
+  }
+  if (editing) {
+    for (const e of v.eff) P(e.geom, { color: col, weight: 1, opacity: 0.7, fill: false }, lay.lines);
+  } else if (districts && !dim) {
+    for (const g of groupsOf(v)) P(g.geom, { color: col, weight: 1, opacity: role === 'over' ? 0.6 : 0.32, fill: false }, lay.lines);
+  }
+  if (!v.merged.length) return;
+  if (morph) { // the old outline leaves as the new one arrives; then one clean redraw
+    if (state.street) fade(P(morph.merged, { color: '#fff', weight: 6, opacity: 0.9, fill: false }, lay.lines), 1, 0);
+    fade(P(morph.merged, { color: col, weight: 2.2, fill: false }, lay.lines), 1, 0);
+    settle[role] = setTimeout(() => { if (shapeWas[role] && shapeWas[role].key === key && !edit) { drawRole(role); relabel(); } }, 620);
+  }
+  const casing = state.street ? P(v.merged, { color: '#fff', weight: 6, opacity: dim ? 0.4 : 0.9, fill: false }, lay.lines) : null;
+  const outline = P(v.merged, { color: col, weight: 2.2, opacity: dim ? 0.4 : 1, fill: false }, lay.lines);
+  if (morph) { fade(outline, 0, 1); if (casing) fade(casing, 0, 1); }
+  if (dim) return;
+
+  if (districts) {
+    for (const g of groupsOf(v)) {
+      addLabel(role, lay.labels, hyph(g.name), '', [labelPt(g.key, g.geom)], { pri: g.area * (role === 'over' ? 2 : 1), rank: 1, km: Math.sqrt(g.area), fade: role === 'base' }, labelItems[role]);
+    }
+  } else if (role === 'over' || !state.street) { // the street map already names the base city
+    addLabel(role, lay.labels, `${esc(c.name)}<small>${fmtKm2(v.area)}</small>`, 'city', cityLabelPts(v), { rank: role === 'over' ? 4 : 3, avoidOver: role === 'base' }, labelItems[role]);
+  }
+}
+
+// Place labels without collisions. Both cities share one screen space, so everything is ranked
+// together: route pins and chips, then city names, then districts by area (the overlay's count double).
+// A district too small for its name at this zoom goes unlabelled until you zoom in.
+function relabel() {
+  const placed = [];
+  const pxPerKm = 1000 * 256 * Math.pow(2, mapA.getZoom()) / (EARTH * Math.cos(rad(mapA.getCenter().lat)));
+  const under = ll => { const p = aToB(ll); return inGeom([p.lng, p.lat], V.over.merged) ? 1 : 0; };
+  const items = [...chipItems, ...labelItems.over, ...labelItems.base].sort((a, b) => b.rank - a.rank || b.pri - a.pri);
+  for (const it of items) {
+    const el = it.m.getElement();
+    if (!el) continue;
+    const span = el.firstChild;
+    if (!it.w) { it.w = span.offsetWidth; it.h = span.offsetHeight; }
+    const hw = it.w / 2 + 4, hh = it.h / 2 + 2;
+    // offsets in pixels; 'r', 'l', 'u' and 'd' mean beside, above or below the point, clear of the label's own size
+    const offs = (it.offs || [[0, 0]]).map(o => [o[0] === 'r' ? hw + 12 : o[0] === 'l' ? -hw - 12 : o[0], o[1] === 'u' ? -hh - 12 : o[1] === 'd' ? hh + 12 : o[1]]);
+    const shown = ll => (it.conv ? bToA(ll) : ll);
+    const boxAt = (ll, o) => { const p = it.map.latLngToContainerPoint(shown(ll)); return [p.x + o[0] - hw, p.y + o[1] - hh, p.x + o[0] + hw, p.y + o[1] + hh]; };
+    // The base city's name prefers ground the overlay leaves free, across the label's whole width.
+    const clash = ll => { const p = it.map.latLngToContainerPoint(ll); return [-hw, 0, hw].some(dx => under(it.map.containerPointToLatLng([p.x + dx, p.y]))) ? 1 : 0; };
+    const alts = it.avoidOver ? [...it.alts].sort((p, q) => clash(p) - clash(q)) : it.alts;
+    let ok = null;
+    if (!(it.km && it.w > 1.9 * it.km * pxPerKm)) {
+      search: for (const ll of alts) for (const o of offs) {
+        const box = boxAt(ll, o);
+        if (it.fixed || !placed.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) { ok = { ll, o, box }; break search; }
+      }
+    }
+    if (!ok && it.must) ok = { ll: alts[0], o: offs[0], box: boxAt(alts[0], offs[0]) }; // too important to drop
+    span.style.visibility = ok ? '' : 'hidden';
+    if (ok) {
+      placed.push(ok.box);
+      if (it.fade) span.classList.toggle('covered', !!under(ok.ll));
+      span.style.transform = ok.o[0] || ok.o[1] ? `translate(calc(-50% + ${ok.o[0]}px), calc(-50% + ${ok.o[1]}px))` : '';
+      it.at = ok.ll;
+      if (!it.m.getLatLng().equals(shown(ok.ll))) it.m.setLatLng(shown(ok.ll));
+    }
+  }
+}
+
+function updateTiles() {
+  const t = TILES[state.style];
+  if (!gliding) mapA.options.zoomSnap = state.street ? 1 : 0.25;
+  mapA.options.zoomDelta = state.street ? 1 : 0.5;
+  if (state.street && !gliding && mapA.getZoom() % 1) mapA.setZoom(Math.round(mapA.getZoom()), { animate: false });
+  if (tiles._url !== t.url) { tiles.options.maxNativeZoom = t.max; tiles.setUrl(t.url); }
+  if (state.street) tiles.addTo(mapA); else tiles.remove();
+  $('#credit').textContent = state.street ? t.credit : 'Boundaries © OpenStreetMap contributors, Geoportal Berlin, Stadt Wien';
+}
+
+// Rings that fit the current zoom, labelled straight up from the centre so the labels never pile up.
+function drawRings() {
+  ringsG.clearLayers();
+  if (!state.rings || !ready) return;
+  const a = state.anchor.a, ky = kmPerDeg(a.lat)[1];
+  const pxPerKm = 1000 * 256 * Math.pow(2, mapA.getZoom()) / (EARTH * Math.cos(rad(a.lat)));
+  const size = mapA.getSize(), max = Math.max(size.x, size.y) * 0.42;
+  const text = (ll, cls, s) => L.marker(ll, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'lbl ' + cls, html: `<span>${s}</span>`, iconSize: [0, 0] }) }).addTo(ringsG);
+  text([a.lat, a.lng], 'cross', '+');
+  for (const km of [1, 2, 5, 10, 20, 30, 50]) {
+    if (km * pxPerKm < 56 || km * pxPerKm > max) continue;
+    L.circle([a.lat, a.lng], { radius: km * 1000, renderer: LT.lines.r, color: '#4a5360', weight: 1, opacity: 0.4, dashArray: '3 5', fill: false, interactive: false }).addTo(ringsG);
+    text([a.lat + km / ky, a.lng], 'ring', km + ' km');
+  }
+}
+
+function midpoint(coords) { // [lat, lng] pairs; the point halfway along the line
+  const seg = [];
+  let total = 0, acc = 0;
+  for (let i = 1; i < coords.length; i++) {
+    const d = distKm([coords[i - 1][1], coords[i - 1][0]], [coords[i][1], coords[i][0]]);
+    seg.push(d);
+    total += d;
+  }
+  for (let i = 0; i < seg.length; i++) {
+    if (acc + seg[i] >= total / 2) {
+      const t = seg[i] ? (total / 2 - acc) / seg[i] : 0;
+      return [coords[i][0] + (coords[i + 1][0] - coords[i][0]) * t, coords[i][1] + (coords[i + 1][1] - coords[i][1]) * t];
+    }
+    acc += seg[i];
+  }
+  return coords[0];
+}
+function followOverlay() { // while the overlay is dragged
+  for (const it of chipItems) if (it.conv) it.m.setLatLng(bToA(it.at || it.alts[0]));
+}
+const CHIP_OFFS = [[0, 'u'], [0, 'd'], ['r', 0], ['l', 0], ['r', 'u'], ['l', 'u'], ['r', 'd'], ['l', 'd']];
+function drawPlaces() {
+  chipItems = [];
+  chipsG.clearLayers();
+  for (const role of ['base', 'over']) LAY[role].commute.g.clearLayers();
+  const top = (role, html, cls, pt, opts) => addLabel(role, chipsG, html, cls, [pt], { map: mapT, conv: role === 'over', ...opts }, chipItems);
+  for (const c of state.commutes) {
+    const role = roleOf(c.city);
+    if (!role) continue;
+    const lay = LAY[role], o = { renderer: lay.commute.r, interactive: false };
+    if (c.route) {
+      // The overlay's trip is dashed: it runs along its own city's streets, not the ones drawn underneath.
+      const dash = c.route.straight ? '1 9' : role === 'over' ? '10 7' : null;
+      L.polyline(c.route.coords, { ...o, color: '#fff', weight: 9.5, opacity: 0.96 }).addTo(lay.commute.g);
+      L.polyline(c.route.coords, { ...o, color: ROUTE[role], weight: 4.5, dashArray: dash, lineCap: dash && !c.route.straight ? 'butt' : 'round' }).addTo(lay.commute.g);
+    }
+    for (const [end, letter] of [['from', 'A'], ['to', 'B']]) {
+      if (c[end]) top(role, letter, 'end', [c[end].lng, c[end].lat], { rank: 10, fixed: true });
+    }
+    if (c.route) {
+      const m = midpoint(c.route.coords);
+      top(role, `<b>${esc(c.name || city[c.city].name)}</b><br>${esc(routeText(c))}`, 'chip', [m[1], m[0]], { rank: 9, must: true, offs: CHIP_OFFS });
+    }
+  }
+  for (const p of state.pins) {
+    const role = roleOf(p.city);
+    if (!role || p.lat == null) continue;
+    top(role, PIN_ICONS[p.icon] || PIN_ICONS.pin, 'pinm', [p.lng, p.lat], { rank: 10, fixed: true });
+    if (pinTitle(p) !== 'New pin') top(role, esc(pinTitle(p)), 'pinname', [p.lng, p.lat], { rank: 8, must: true, offs: [[0, 27], [0, -27], ['r', 0], ['l', 0]] });
+  }
+  relabel();
+}
+
+function draw() {
+  stage.className = (state.street ? 'street' : 'plain') + (edit ? ' editing' : '') + (pick ? ' picking' : '');
+  hover.id = hover.layer = null;
+  drawRole('base');
+  drawRole('over');
+  updateTiles();
+  drawRings();
+  drawPlaces();
+}
+
+// ---------- panel: cities ----------
+// Re-render a container while letting each segmented control's thumb slide from where it was
+// (a control keeps its identity across renders through data-key).
+function swapHtml(box, html) {
+  const old = new Map();
+  box.querySelectorAll('.seg[data-key]').forEach(seg => {
+    const t = seg.querySelector('.thumb');
+    if (t && t.style.opacity !== '0') old.set(seg.dataset.key, [t.style.width, t.style.transform]);
+  });
+  box.innerHTML = html;
+  box.querySelectorAll('.seg').forEach(seg => {
+    placeThumb(seg, false);
+    const t = seg.querySelector('.thumb'), was = old.get(seg.dataset.key), now = [t.style.width, t.style.transform];
+    if (!was || t.style.opacity === '0' || (was[0] === now[0] && was[1] === now[1])) return;
+    t.style.transition = 'none';
+    [t.style.width, t.style.transform] = was;
+    t.getBoundingClientRect();
+    t.style.transition = '';
+    [t.style.width, t.style.transform] = now;
+  });
+}
+
+// The statistic being compared: total area, or built-up land.
+const statOf = v => (state.stat === 'built' ? v.built : v.area);
+const fmtNum = v => (v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString('en'));
+const fmtRatio = r => (r < 10 ? r.toFixed(1) : String(Math.round(r)));
+// The size glyph has one square per city, both the same element scaled from the bottom-left corner.
+// The larger city's is full size and faint; the smaller city's is scaled to true relative area and
+// solid. They animate independently: one grows and fades while the other shrinks and firms up.
+const GLYPH_RGB = { base: '37, 99, 235', over: '234, 88, 12' };
+const glyphSquare = (role, big, side) => (big
+  ? { transform: 'translate(0px, 0px) scale(1)', backgroundColor: `rgba(${GLYPH_RGB[role]}, 0.14)`, zIndex: 0 }
+  : { transform: `translate(6px, -6px) scale(${(side / 42).toFixed(3)})`, backgroundColor: `rgba(${GLYPH_RGB[role]}, 1)`, zIndex: 1 });
+const cssText = o => Object.entries(o).map(([k, v]) => `${k.replace(/[A-Z]/g, m => '-' + m.toLowerCase())}:${v}`).join(';');
+let lastHero = null, shown = null;
+function renderCities() {
+  const a = V.base, b = V.over;
+  // On a swap the two cards trade places and carry their numbers and labels with them; on any other
+  // change each card stays where it is and only what is written in it transitions.
+  const swapped = !!shown && shown.base === state.over && shown.over === state.base;
+  const keyOf = role => (swapped ? (role === 'base' ? 'over' : 'base') : role);
+  if (swapped) {
+    for (const m of [lastNum, lastText, lastCount]) for (const k of ['km', 'current', 'unit', 'name', 'preset']) {
+      const x = m.get(k + '-base'), y = m.get(k + '-over');
+      m.set(k + '-base', y);
+      m.set(k + '-over', x);
+    }
+  }
+  shown = { base: state.base, over: state.over };
+  const card = role => {
+    const v = V[role], c = v.c, s = selState(c.id), custom = s.preset === 'custom';
+    const current = custom ? `Custom, ${v.eff.length} ${v.eff.length === 1 ? 'area' : 'areas'}` : c.presets.find(p => p.id === s.preset).label;
+    return `<div class="city ${role}" data-role="${role}" data-flip="card-${keyOf(role)}">
+      <div class="city-top"><span class="role-ic" role="img" aria-label="${ROLE_NAME[role]}" data-tip="${ROLE_TIP[role]}">${ICON[role]}</span>
+        <select class="sel name" data-act="city" aria-label="${ROLE_NAME[role]} city">${Object.values(city).map(o => `<option value="${o.id}" ${o.id === c.id ? 'selected' : ''}>${o.name}</option>`).join('')}</select>
+        <span class="km"><span class="num">${fmtNum(statOf(v))}</span><small> km²${state.stat === 'built' ? ' built' : ''}</small></span></div>
+      <div class="city-sub">
+        <div class="seg icons" data-key="preset-${keyOf(role)}" role="group" aria-label="What counts as ${c.name}">
+          <button data-act="edit" class="${custom ? 'on' : ''}" data-tip="Pick areas yourself" aria-label="Pick areas yourself">${ICON.edit}</button>
+          ${c.presets.map((p, i) => `<button data-act="preset" data-preset="${p.id}" class="${s.preset === p.id ? 'on' : ''}" data-tip="${esc(p.label)}, ${fmtKm2(p.area)}" aria-label="${esc(p.label)}">${extentIcon(i, c.presets.length)}</button>`).join('')}</div>
+        <span class="current" data-tip="${esc(current)}">${esc(current)}</span></div>
+    </div>`;
+  };
+  let eq = '<span class="note">Nothing to compare yet.</span>', glyph = '', squares = null, bigRole = '', r = 0;
+  if (statOf(a) > 0 && statOf(b) > 0) {
+    const [big, small] = statOf(a) >= statOf(b) ? [a, b] : [b, a], smallRole = big === a ? 'over' : 'base';
+    bigRole = big === a ? 'base' : 'over';
+    r = statOf(big) / statOf(small);
+    const side = Math.max(4, Math.round(30 * Math.sqrt(1 / r))); // the smaller city as a square inside the larger, to true area
+    squares = { base: glyphSquare('base', bigRole === 'base', side), over: glyphSquare('over', bigRole === 'over', side) };
+    glyph = `<span class="glyph" role="img" aria-label="${small.c.name} inside ${big.c.name}, to scale" data-tip="${small.c.name} inside ${big.c.name}, drawn to scale">${['base', 'over'].map(k => `<i class="${k}" style="${cssText(squares[k])}"></i>`).join('')}</span>`;
+    eq = `<b class="${bigRole}" data-flip="eq-${bigRole}">${big.c.name}</b> ${r < 1.05 ? '≈' : `= <strong><span class="num">${fmtRatio(r)}</span>×</strong>`} <b class="${smallRole}" data-flip="eq-${smallRole}">${small.c.name}</b>`;
+  }
+  setSeg($('#stat-seg'), btn => btn.dataset.stat === state.stat);
+  const panel = $('#panel'), h0 = $('#cities').dataset.seen ? panel.offsetHeight : 0; // no growing-in on first load
+  // the two names are keyed by role, so when the larger city changes they trade places
+  flip($('#cities'), () => swapHtml($('#cities'), `<div class="hero">${glyph}<div class="eq">${eq}</div></div>
+    <div class="pair">${card('base')}<div class="divider"><button class="swap" data-act="swap" aria-label="Swap base and overlay" data-tip="Swap base and overlay">${ICON.swap}</button></div>${card('over')}</div>`));
+  grow(panel, h0);
+
+  // numbers count, texts cross-fade, slider items come and go
+  for (const role of ['base', 'over']) {
+    const el = $(`#cities .city.${role}`), seg = el.querySelector('.seg');
+    el.dataset.flip = 'card-' + role; // back to plain keys after a swap
+    seg.dataset.key = 'preset-' + role;
+    tweenNum(el.querySelector('.num'), 'km-' + role, statOf(V[role]), fmtNum);
+    swapText(el.querySelector('.sel.name'), 'name-' + role, V[role].c.name);
+    swapText(el.querySelector('.current'), 'current-' + role);
+    swapText(el.querySelector('.km small'), 'unit-' + role);
+    segItems(seg, 'preset-' + role);
+  }
+  const num = $('#cities .eq .num');
+  if (num) tweenNum(num, 'ratio', r, fmtRatio); else lastNum.delete('ratio');
+
+  // each square eases from its last size and opacity to the new one, on its own
+  for (const k of ['base', 'over']) {
+    const sq = $(`#cities .glyph i.${k}`);
+    if (sq && lastHero && lastHero[k] && cssText(lastHero[k]) !== cssText(squares[k])) play(sq, [lastHero[k], squares[k]], 700, 'cubic-bezier(0.4, 0, 0.2, 1)');
+  }
+  lastHero = squares;
+}
+$('#stat-seg').addEventListener('click', e => {
+  const b = e.target.closest('button[data-stat]');
+  if (b) { state.stat = b.dataset.stat; update(); }
+});
+
+function setCustom(cid, ids) { state.sel[cid] = { preset: 'custom', ids: [...ids] }; }
+function toggleUnit(role, id, on) {
+  const v = V[role], ids = new Set(v.sel);
+  if (on === undefined ? !ids.has(id) : on) ids.add(id); else ids.delete(id);
+  setCustom(v.c.id, ids);
+  update();
+}
+
+$('#cities').addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.act !== 'city') return;
+  const role = t.closest('.city').dataset.role, other = role === 'base' ? 'over' : 'base';
+  if (t.value === state[other]) state[other] = state[role];
+  state[role] = t.value;
+  resetAnchor();
+  update();
+  fitAll();
+});
+$('#cities').addEventListener('click', e => {
+  const t = e.target.closest('button[data-act]');
+  if (!t) return;
+  const act = t.dataset.act;
+  if (act === 'swap') {
+    [state.base, state.over] = [state.over, state.base];
+    resetAnchor();
+    update();
+    fitAll();
+  } else if (act === 'preset') {
+    state.sel[state[t.closest('.city').dataset.role]] = { preset: t.dataset.preset };
+    update();
+    fitAll();
+  } else if (act === 'edit') {
+    edit = t.closest('.city').dataset.role;
+    setPick(null);
+    fitCity(edit);
+  }
+});
+
+// ---------- panel: area picker ----------
+let pickerKey = null;
+function renderPicker() {
+  const v = V[edit], c = v.c, key = edit + ':' + c.id;
+  if (pickerKey !== key) {
+    pickerKey = key;
+    const groups = new Map();
+    for (const u of c.units) {
+      const g = c.listGroup ? c.listGroup(u) : '';
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(u);
+    }
+    const row = u => {
+      const part = c.partText(u);
+      return `<label class="unit" data-name="${esc(c.unitText(u).toLowerCase())}"><input type="checkbox" data-act="unit" data-id="${u.id}"><span>${esc(c.unitText(u))}</span>${part ? `<em>${part}</em>` : ''}<small>${fmtKm2(u.area)}</small></label>`;
+    };
+    let list = '';
+    for (const [g, us] of groups) {
+      const n = us.filter(u => v.sel.has(u.id)).length; // partly chosen groups start open
+      list += g
+        ? `<details class="grp" ${n > 0 && n < us.length ? 'open' : ''}><summary><input type="checkbox" data-act="grp" aria-label="All of ${esc(g)}"><span>${esc(g)}</span><i></i></summary>${us.map(row).join('')}</details>`
+        : us.map(row).join('');
+    }
+    $('#picker').className = 'drawer open ' + edit;
+    $('#picker').innerHTML = `
+      <div class="picker-head">
+        <button class="icon-btn" data-act="done" aria-label="Back">${ICON.back}</button>
+        <div><h2><span class="role-ic" role="img" aria-label="${ROLE_NAME[edit]}" data-tip="${ROLE_TIP[edit]}">${ICON[edit]}</span>What counts as ${c.name}</h2><p>Tick areas here or click them on the map.</p></div>
+      </div>
+      <div class="picker-tools">
+        <input type="search" id="unit-filter" class="field" placeholder="Filter areas" aria-label="Filter areas">
+        <button class="btn sm" data-act="all">All</button><button class="btn sm" data-act="none">None</button>
+      </div>
+      <div class="units">${list}</div>
+      <div class="picker-foot"><span></span><button class="btn primary" data-act="done">Done</button></div>`;
+  }
+  const box = $('#picker');
+  box.querySelectorAll('input[data-act="unit"]').forEach(i => { i.checked = v.sel.has(i.dataset.id); });
+  box.querySelectorAll('details.grp').forEach(d => {
+    const boxes = [...d.querySelectorAll('input[data-act="unit"]')], n = boxes.filter(i => i.checked).length, g = d.querySelector('input[data-act="grp"]');
+    g.checked = n === boxes.length;
+    g.indeterminate = n > 0 && n < boxes.length;
+    d.querySelector('summary i').textContent = `${n}/${boxes.length}`;
+  });
+  box.querySelector('.picker-foot span').innerHTML = `<b>${v.eff.length} ${v.eff.length === 1 ? 'area' : 'areas'}</b> · ${fmtKm2(v.area)}`;
+}
+// Show the whole city being picked from, not just its current selection.
+function fitCity(role, animate = true) {
+  const b = V[role].c.bbox, conv = ll => (role === 'over' ? bToA(ll) : L.latLng(ll));
+  fitTo(L.latLngBounds(conv([b[1], b[0]]), conv([b[3], b[2]])), animate);
+}
+function closePicker() {
+  edit = null;
+  pickerKey = null;
+  update();
+  fitAll();
+}
+$('#picker').addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.act === 'unit') toggleUnit(edit, t.dataset.id, t.checked);
+  if (t.dataset.act === 'grp') {
+    const ids = new Set(V[edit].sel);
+    t.closest('details').querySelectorAll('input[data-act="unit"]').forEach(i => { if (t.checked) ids.add(i.dataset.id); else ids.delete(i.dataset.id); });
+    setCustom(V[edit].c.id, ids);
+    update();
+  }
+});
+$('#picker').addEventListener('click', e => {
+  const t = e.target.closest('button[data-act]');
+  if (!t) return;
+  if (t.dataset.act === 'done') { closePicker(); return; }
+  setCustom(V[edit].c.id, t.dataset.act === 'all' ? V[edit].c.units.map(u => u.id) : []);
+  update();
+});
+$('#picker').addEventListener('input', e => {
+  if (e.target.id !== 'unit-filter') return;
+  const q = e.target.value.trim().toLowerCase();
+  $$('#picker .unit').forEach(l => { l.hidden = !!q && !l.dataset.name.includes(q); });
+  $$('#picker details.grp').forEach(d => {
+    d.hidden = !d.querySelector('.unit:not([hidden])');
+    if (q) d.open = true;
+  });
+});
+
+// ---------- toolbar and options ----------
+// Shared-layout pill, as Framer Motion's layoutId gives you in React: each segmented control has
+// one thumb that springs from the old option to the new one instead of the highlight jumping.
+function placeThumb(seg, animate) {
+  let thumb = seg.querySelector('.thumb');
+  if (!thumb) { thumb = document.createElement('span'); thumb.className = 'thumb'; seg.prepend(thumb); animate = false; }
+  const on = seg.querySelector('button.on');
+  thumb.style.opacity = on ? 1 : 0;
+  if (!on || !on.offsetWidth) return;
+  if (!animate) thumb.style.transition = 'none';
+  thumb.style.width = on.offsetWidth + 'px';
+  thumb.style.transform = `translateX(${on.offsetLeft}px)`;
+  if (!animate) { thumb.getBoundingClientRect(); thumb.style.transition = ''; }
+}
+function setSeg(seg, match, animate = true) {
+  seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', match(b)));
+  placeThumb(seg, animate);
+}
+window.addEventListener('resize', () => $$('.seg').forEach(seg => placeThumb(seg, false)));
+
+function renderToolbar() {
+  setSeg($('#detail-seg'), b => b.dataset.detail === state.detail);
+  setSeg($('#street-seg'), b => (b.dataset.street === '1') === state.street);
+}
+$('#detail-seg').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (b) { state.detail = b.dataset.detail; update(); }
+});
+$('#street-seg').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (b) { state.street = b.dataset.street === '1'; update(); }
+});
+
+function renderOptions() {
+  const sw = (k, text) => `<label class="opt"><span>${text}</span><input type="checkbox" class="sw" data-opt="${k}" ${state[k] ? 'checked' : ''}></label>`;
+  $('#opts').innerHTML =
+    `<label class="opt"><span>Overlay fill</span><input type="range" min="0" max="70" value="${Math.round(state.fill * 100)}" data-opt="fill"></label>`
+    + (state.street ? `<label class="opt"><span>Street map style</span><select class="sel" data-opt="style">${Object.entries(TILES).map(([k, t]) => `<option value="${k}" ${state.style === k ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>` : '')
+    + sw('rings', 'Distance rings around the overlay centre')
+    + sw('lock', 'Lock the overlay in place')
+    + '<div class="opt"><span>Overlay position</span><button class="btn sm" data-act="recenter">Re-centre</button></div>'
+    + '<p class="note">Routes come from OSRM (car, bike, walking; no public transport). Address search uses Photon and OpenStreetMap Nominatim. Boundaries: Geoportal Berlin, Stadt Wien (data.wien.gv.at), OpenStreetMap contributors.</p>';
+}
+$('#opts').addEventListener('input', e => {
+  const t = e.target, k = t.dataset.opt;
+  if (!k) return;
+  if (k === 'fill') { state.fill = t.value / 100; drawRole('over'); relabel(); save(); return; }
+  state[k] = t.type === 'checkbox' ? t.checked : t.value;
+  update();
+});
+$('#opts').addEventListener('click', e => {
+  if (!e.target.closest('button[data-act="recenter"]')) return;
+  const a = city[state.base].center, b = city[state.over].center;
+  glideOverlay({ a: { lat: a[0], lng: a[1] }, b: { lat: b[0], lng: b[1] } });
+});
+
+// ---------- commutes and pins: listed in the corner, added and edited in a dialog ----------
+const commuteById = id => state.commutes.find(c => c.id === id);
+const pinById = id => state.pins.find(p => p.id === id);
+const itemById = id => commuteById(id) || pinById(id);
+const done = c => c.from && c.to;
+const fmtMin = m => (m >= 60 ? `${Math.floor(m / 60)} h ${Math.round(m % 60)} min` : `${Math.round(m)} min`);
+const crowKm = c => distKm([c.from.lng, c.from.lat], [c.to.lng, c.to.lat]);
+const routeText = c => (c.route.straight ? `${crowKm(c).toFixed(1)} km` : `${c.route.km.toFixed(1)} km · ${fmtMin(c.route.min)}`);
+const first = label => label.split(',')[0];
+const commuteTitle = c => c.name || (done(c) ? `${first(c.from.label)} to ${first(c.to.label)}` : 'New commute');
+const pinTitle = p => p.name || (p.label ? first(p.label) : 'New pin');
+const titleOf = x => (x.icon ? pinTitle(x) : commuteTitle(x));
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+let draft = null; // { isNew, data }: the commute or pin open in the dialog. Nothing is stored until Done.
+const cur = () => draft && draft.data;
+
+function summary(c) {
+  if (!done(c)) return '<span>Set both ends to see the route.</span>';
+  if (!c.route) return '<span>Finding a route…</span>';
+  if (c.route.straight) return `<b>${crowKm(c).toFixed(1)} km</b><span>in a straight line${c.route.failed ? ', routing unavailable' : ''}</span>`;
+  return `<b>${c.route.km.toFixed(1)} km</b><span>${fmtMin(c.route.min)} ${MODE_BY[c.mode]}</span><span class="sub">${crowKm(c).toFixed(1)} km straight</span>`;
+}
+
+// The list holds what belongs to the two cities on screen. Items saved for other cities stay
+// stored and come back when that city is shown again.
+function rowHtml(x) {
+  const pin = !!x.icon;
+  return `<button class="item-row ${roleOf(x.city)}" data-flip="${x.id}" data-id="${x.id}">
+      <span class="badge">${pin ? PIN_ICONS[x.icon] || PIN_ICONS.pin : ICON.route}</span>
+      <span class="item-main"><b>${esc(titleOf(x))}</b><small>${city[x.city].name}${pin ? (x.name && x.label ? ', ' + esc(first(x.label)) : '') : x.route ? ' · ' + esc(routeText(x)) : ''}</small></span></button>`;
+}
+function renderPlaces() {
+  const order = x => (roleOf(x.city) === 'base' ? 0 : 1); // same order as the city cards
+  const rows = [...state.commutes, ...state.pins].filter(x => roleOf(x.city)).sort((x, y) => order(x) - order(y)); // others stay stored
+  const box = $('#places'), first = !$('#items').dataset.seen, was = box.hidden, h0 = box.offsetHeight, unfolded = placesOpen();
+  box.hidden = !rows.length;
+  box.classList.toggle('collapsed', !unfolded);
+  $('#places-head').setAttribute('aria-expanded', unfolded);
+  $('#places-count').textContent = rows.length;
+  flip($('#items'), () => {
+    $('#items').innerHTML = rows.map(rowHtml).join('');
+  });
+  const a = state.commutes.find(c => c.city === state.base && done(c)), b = state.commutes.find(c => c.city === state.over && done(c));
+  swapHtml($('#align'), a && b
+    ? `<div class="align"><span>Line the commutes up at their</span><div class="seg" data-key="align">${[['from', 'Starts'], ['to', 'Ends']].map(([k, l]) => `<button data-end="${k}" class="${alignedAt(a, b) === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>` : '');
+  if (first) return; // nothing animates on first load
+  if (was && !box.hidden) play(box, [{ opacity: 0, transform: 'translateY(14px) scale(0.96)' }, { opacity: 1, transform: 'none' }]);
+  else grow(box, h0);
+}
+
+// The list can be folded to its header; on small screens it starts folded so the map stays clear.
+const placesOpen = () => (state.placesOpen == null ? !matchMedia('(max-width: 760px)').matches : state.placesOpen);
+$('#places-head').addEventListener('click', () => {
+  state.placesOpen = !placesOpen();
+  renderPlaces();
+  save();
+});
+
+// Browsers offer their own saved-address and name suggestions on fields that look like a form's.
+// These attributes, and wording that avoids "address" and "name", keep that out of the way.
+const NOFILL = 'autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-form-type="other" data-lpignore="true" data-1p-ignore="true" data-bwignore="true"';
+const citySeg = x => `<div class="seg" data-key="city" role="group" aria-label="City">${['base', 'over'].map(r => `<button data-act="city" data-city="${state[r]}" class="${x.city === state[r] ? 'on' : ''}"><span class="dot ${r}"></span>${city[state[r]].name}</button>`).join('')}</div>`;
+function placeField(x, kind, value, hint, mark) {
+  return `<div class="end">${mark}
+      <input type="search" class="field ${mark ? '' : 'bare'}" data-place="${kind}" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest" placeholder="${hint}" aria-label="${hint}" value="${esc(value)}" title="${esc(value)}" ${NOFILL}>
+      <button class="icon-btn" data-act="pick" data-place="${kind}" aria-label="Pick on the map" data-tip="Pick on the map">${ICON.pin}</button></div>`;
+}
+function renderModal() {
+  const x = cur();
+  if (!x) return;
+  const pin = !!x.icon, role = roleOf(x.city);
+  const body = pin
+    ? `<input type="search" class="field" data-field="name" placeholder="What to call it, e.g. Home" aria-label="Pin title" value="${esc(x.name || '')}" ${NOFILL}>
+       <div class="icon-grid" role="group" aria-label="Icon">${Object.entries(PIN_ICONS).map(([k, svg]) => `<button data-act="icon" data-icon="${k}" class="${k === (x.icon || 'pin') ? 'on' : ''}" aria-label="${k}" data-tip="${k[0].toUpperCase() + k.slice(1)}">${svg}</button>`).join('')}</div>
+       <div class="ed-row">${citySeg(x)}</div>
+       ${placeField(x, 'at', x.label || '', 'Where: search for a place', '')}`
+    : `<input type="search" class="field" data-field="name" placeholder="What to call it, e.g. Home to work" aria-label="Commute title" value="${esc(x.name || '')}" ${NOFILL}>
+       <div class="ed-row">${citySeg(x)}
+         <div class="seg" data-key="mode" role="group" aria-label="How you travel">${Object.entries(MODE_LABEL).map(([k, l]) => `<button data-act="mode" data-mode="${k}" class="${k === x.mode ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+       ${placeField(x, 'from', x.from ? x.from.label : '', 'From: search for a place', '<span class="mark from"></span>')}
+       ${placeField(x, 'to', x.to ? x.to.label : '', 'To: search for a place', '<span class="mark to"></span>')}
+       <div class="summary">${summary(x)}</div>`;
+  const modal = $('#modal');
+  modal.className = role;
+  swapHtml(modal, `<div class="modal-head"><span class="badge">${pin ? PIN_ICONS[x.icon] || PIN_ICONS.pin : ICON.route}</span><h2>${pin ? 'Pin' : 'Commute'}</h2>
+      <button class="icon-btn" data-act="cancel" aria-label="Cancel" data-tip="Cancel">${ICON.x}</button></div>
+    <div class="editor">${body}
+      <div class="ed-foot">${draft.isNew ? '' : '<button class="btn sm quiet" data-act="del">Remove</button>'}
+        <span class="grow"></span><button class="btn sm" data-act="cancel">Cancel</button><button class="btn sm primary" data-act="save">Done</button></div></div>`);
+}
+// The dialog steps aside while a point is being picked on the map or areas are being chosen.
+function syncModal() {
+  const layer = $('#modal-layer'), modal = $('#modal'), scrim = $('#scrim'), show = !!draft && !pick && !edit;
+  if (show === !layer.hidden) return;
+  if (show) {
+    layer.hidden = false;
+    play(scrim, [{ opacity: 0 }, { opacity: 1 }], 220, 'ease-out');
+    play(modal, [{ opacity: 0, transform: 'translateY(16px) scale(0.94)' }, { opacity: 1, transform: 'none' }]);
+  } else {
+    const hide = () => { layer.hidden = !(!!draft && !pick && !edit); };
+    const out = play(modal, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(10px) scale(0.96)' }], 160, 'ease-in');
+    play(scrim, [{ opacity: 1 }, { opacity: 0 }], 160, 'ease-in');
+    if (out && !document.hidden) { layer.classList.add('leaving'); setTimeout(() => { layer.classList.remove('leaving'); hide(); }, 150); } else hide();
+  }
+}
+// Edits happen on a copy. The list and the map only change when Done is pressed;
+// Cancel, the close button, Esc and a click outside all throw the copy away.
+function openEditor(x, isNew) {
+  draft = { isNew, data: isNew ? x : JSON.parse(JSON.stringify(x)) };
+  syncModal(); // show first, so the segmented controls can measure themselves
+  renderModal();
+}
+function cancelEditor() {
+  closeSug();
+  draft = null;
+  if (pick) { pick = null; toast(null); }
+  update();
+}
+function saveEditor() {
+  closeSug();
+  const x = draft.data, list = x.icon ? 'pins' : 'commutes';
+  const empty = !x.name && (x.icon ? x.lat == null : !x.from && !x.to);
+  if (!draft.isNew) state[list] = state[list].map(o => (o.id === x.id ? x : o));
+  else if (!empty) state[list].push(x);
+  draft = null;
+  update();
+  if (!x.icon && done(x) && !x.route && !x.token) routeCommute(x);
+}
+// After a route or a place name arrives: patch the open dialog in place, so typing is not interrupted.
+function refreshItem(x) {
+  renderPlaces();
+  if (cur() !== x || x.icon) return;
+  const sum = $('#modal .summary');
+  if (sum) sum.innerHTML = summary(x);
+}
+
+// Which ends of the two commutes currently coincide on screen, if any.
+function alignedAt(a, o) {
+  for (const end of ['from', 'to']) {
+    const p = mapT.latLngToContainerPoint(a[end]), q = mapT.latLngToContainerPoint(bToA(o[end]));
+    if (p.distanceTo(q) < 2) return end;
+  }
+  return null;
+}
+function addItem(type) {
+  const list = type === 'pin' ? state.pins : state.commutes, used = new Set(list.map(x => x.city));
+  const c = [state.base, state.over].find(x => !used.has(x)) || state.base;
+  const x = type === 'pin'
+    ? { id: newId(), city: c, name: '', icon: 'pin', lat: null, lng: null, label: '' }
+    : { id: newId(), city: c, name: '', mode: 'car', from: null, to: null, route: null };
+  togglePop(null);
+  openEditor(x, true);
+  const name = $('#modal [data-field="name"]');
+  if (name) name.focus();
+}
+
+async function routeCommute(c) {
+  if (!done(c)) { c.route = null; return; }
+  const token = c.token = Math.random();
+  const straight = failed => ({ coords: [[c.from.lat, c.from.lng], [c.to.lat, c.to.lng]], straight: true, failed });
+  let route;
+  if (c.mode === 'line') route = straight(false);
+  else {
+    try {
+      const url = `https://routing.openstreetmap.de/${OSRM[c.mode]}/route/v1/driving/${c.from.lng},${c.from.lat};${c.to.lng},${c.to.lat}?overview=full&geometries=geojson`;
+      const j = await (await fetch(url)).json();
+      if (j.code !== 'Ok') throw new Error(j.code);
+      const r = j.routes[0];
+      route = { coords: r.geometry.coordinates.map(p => [p[1], p[0]]), km: r.distance / 1000, min: r.duration / 60 };
+    } catch (e) {
+      console.warn('routing failed', e);
+      route = straight(true);
+    }
+  }
+  if (c.token !== token) return; // a newer request replaced this one
+  delete c.token;
+  c.route = route;
+  refreshItem(c);
+  drawPlaces();
+  save();
+}
+
+// kind is 'from' or 'to' on a commute, 'at' on a pin
+function setPlace(x, kind, pt) {
+  if (kind === 'at') Object.assign(x, { lat: pt.lat, lng: pt.lng, label: pt.label });
+  else { x[kind] = pt; x.route = null; }
+  closeSug();
+  if (cur() === x) {
+    const input = $(`#modal input[data-place="${kind}"]`);
+    if (input) { input.value = pt.label; input.title = pt.label; }
+  }
+  refreshItem(x);
+  if (kind !== 'at') routeCommute(x);
+}
+
+const shortName = s => s.split(', ').slice(0, 3).join(', ');
+// Suggestions drop down under the field they belong to, floating over the dialog instead of
+// stretching it. One list is shared by all fields.
+const sug = { box: $('#suggest'), input: null, pick: null };
+function placeSug() {
+  if (sug.box.hidden || !sug.input) return;
+  const r = sug.input.getBoundingClientRect(), h = sug.box.offsetHeight, below = r.bottom + 4 + h <= innerHeight - 8;
+  Object.assign(sug.box.style, { left: r.left + 'px', width: r.width + 'px', top: (below ? r.bottom + 4 : r.top - h - 4) + 'px' });
+}
+function openSug(input, html, pick) {
+  const fresh = sug.box.hidden || sug.input !== input;
+  Object.assign(sug, { input, pick });
+  sug.box.innerHTML = html;
+  sug.box.hidden = false;
+  input.setAttribute('aria-expanded', 'true');
+  placeSug();
+  if (fresh) play(sug.box, [{ opacity: 0, transform: 'translateY(-6px) scale(0.98)' }, { opacity: 1, transform: 'none' }], 320);
+}
+function closeSug() {
+  if (sug.input) sug.input.setAttribute('aria-expanded', 'false');
+  sug.box.hidden = true;
+  sug.box.innerHTML = '';
+  sug.input = sug.pick = null;
+}
+const sugNote = (input, text) => openSug(input, `<p class="msg">${text}</p>`, null);
+function showResults(x, kind, input, res) {
+  openSug(input, res.map((r, i) => `<button data-i="${i}" class="${i ? '' : 'hot'}" role="option">${esc(r.label)}</button>`).join(''), i => setPlace(x, kind, res[i]));
+}
+sug.box.addEventListener('pointerdown', e => e.preventDefault()); // keep the field focused
+sug.box.addEventListener('click', e => {
+  const b = e.target.closest('button[data-i]');
+  if (b && sug.pick) sug.pick(+b.dataset.i);
+});
+window.addEventListener('resize', closeSug);
+const searchBox = cid => { const b = city[cid].bbox, pad = 0.15; return [b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad]; };
+
+// Suggestions while typing come from Photon, which is built for that. Nominatim's usage policy
+// rules out as-you-type queries, so it only runs on Enter when Photon has nothing.
+const suggest = { timer: 0, ctl: null };
+function photonLabel(p) {
+  const street = [p.street, p.housenumber].filter(Boolean).join(' ');
+  const parts = [p.name, street, p.district || p.locality, p.city || p.town || p.village];
+  return [...new Set(parts.filter(Boolean))].slice(0, 3).join(', ');
+}
+async function suggestPlaces(x, kind, q, input) {
+  if (suggest.ctl) suggest.ctl.abort();
+  suggest.ctl = new AbortController();
+  try {
+    const url = `https://photon.komoot.io/api/?limit=6&lang=en&bbox=${searchBox(x.city).join(',')}&q=${encodeURIComponent(q)}`;
+    const j = await (await fetch(url, { signal: suggest.ctl.signal })).json();
+    const seen = new Set(), res = [];
+    for (const f of j.features || []) {
+      const label = photonLabel(f.properties);
+      if (!label || seen.has(label)) continue;
+      seen.add(label);
+      res.push({ lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], label });
+    }
+    if (document.activeElement !== input) return; // the field was left while the answer was on its way
+    if (res.length) showResults(x, kind, input, res);
+    else sugNote(input, 'No suggestions yet. Press Enter for a full search.');
+  } catch (e) {
+    if (e.name !== 'AbortError') sugNote(input, 'Press Enter to search');
+  }
+}
+async function searchPlace(x, kind, q, input) {
+  sugNote(input, 'Searching…');
+  try {
+    const b = searchBox(x.city);
+    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=en&bounded=1'
+      + `&viewbox=${b[0]},${b[3]},${b[2]},${b[1]}&q=${encodeURIComponent(q)}`;
+    const res = await (await fetch(url)).json();
+    if (!res.length) { sugNote(input, `Nothing found around ${city[x.city].name}.`); return; }
+    showResults(x, kind, input, res.map(r => ({ lat: +r.lat, lng: +r.lon, label: shortName(r.display_name) })));
+  } catch (e) {
+    sugNote(input, 'Search failed. Pick the point on the map instead.');
+  }
+}
+async function nameOf(pt) {
+  try {
+    const j = await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&accept-language=en&lat=${pt.lat}&lon=${pt.lng}`)).json();
+    return j.display_name ? shortName(j.display_name) : null;
+  } catch (e) { return null; }
+}
+
+let toastTimer = 0;
+function toast(text, ms) {
+  const t = $('#toast');
+  clearTimeout(toastTimer);
+  t.hidden = !text;
+  if (!text) return;
+  t.textContent = text;
+  if (ms) toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+}
+function setPick(p) { // p: { place } for the item in the dialog, or null
+  pick = p;
+  closeSug();
+  const x = p && cur();
+  const what = p && { from: 'set the start', to: 'set the end', at: 'place the pin' }[p.place];
+  toast(p ? `Click the map to ${what} in ${city[x.city].name}. Esc cancels.` : null);
+  update();
+}
+
+// Floating buttons: add (commute or pin) and map options. One popover at a time.
+const pops = { add: [$('#add-btn'), $('#add-menu')], opts: [$('#opts-btn'), $('#opts-pop')] };
+function togglePop(name) { // null closes both
+  for (const [k, [btn, pop]] of Object.entries(pops)) {
+    const show = k === name && pop.hidden;
+    pop.hidden = !show;
+    btn.setAttribute('aria-expanded', show);
+  }
+}
+$('#add-btn').addEventListener('click', () => togglePop('add'));
+$('#opts-btn').addEventListener('click', () => togglePop('opts'));
+$('#add-menu').addEventListener('click', e => {
+  const b = e.target.closest('button[data-add]');
+  if (b) addItem(b.dataset.add);
+});
+// Capture phase: a press anywhere else closes the popover even when the map swallows the event.
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.pop, .fab')) togglePop(null); }, true);
+
+// Tooltips for anything carrying data-tip, placed clear of the viewport edges.
+const tooltip = $('#tooltip');
+function showTip(el) {
+  tooltip.textContent = el.dataset.tip;
+  tooltip.hidden = false;
+  const r = el.getBoundingClientRect(), w = tooltip.offsetWidth, h = tooltip.offsetHeight;
+  tooltip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+  tooltip.style.top = (r.top - h - 8 < 8 ? r.bottom + 8 : r.top - h - 8) + 'px';
+}
+document.addEventListener('pointerover', e => {
+  const el = e.target.closest && e.target.closest('[data-tip]');
+  if (el) showTip(el); else tooltip.hidden = true;
+});
+document.addEventListener('focusin', e => { if (e.target.dataset && e.target.dataset.tip && e.target.matches(':focus-visible')) showTip(e.target); });
+document.addEventListener('focusout', () => { tooltip.hidden = true; });
+document.addEventListener('pointerdown', () => { tooltip.hidden = true; }, true);
+
+$('#places').addEventListener('click', e => {
+  const t = e.target.closest('button');
+  if (!t) return;
+  if (t.dataset.id) { openEditor(itemById(t.dataset.id), false); return; }
+  if (!t.dataset.end) return;
+  // line both commutes up at their starts or ends
+  const end = t.dataset.end;
+  const a = state.commutes.find(c => c.city === state.base && done(c)), o = state.commutes.find(c => c.city === state.over && done(c));
+  setSeg(t.closest('.seg'), b => b === t);
+  glideOverlay({ a: { lat: a[end].lat, lng: a[end].lng }, b: { lat: o[end].lat, lng: o[end].lng } });
+});
+$('#scrim').addEventListener('click', cancelEditor);
+$('#modal').addEventListener('click', e => {
+  const t = e.target.closest('button'), x = cur(), act = t && t.dataset.act;
+  if (!x || !act) return;
+  if (act === 'cancel') cancelEditor();
+  else if (act === 'save') saveEditor();
+  else if (act === 'del') {
+    state.pins = state.pins.filter(p => p.id !== x.id);
+    state.commutes = state.commutes.filter(c => c.id !== x.id);
+    cancelEditor();
+  } else if (act === 'city') {
+    if (x.city === t.dataset.city) return;
+    x.city = t.dataset.city;
+    if (x.icon) Object.assign(x, { lat: null, lng: null, label: '' }); else x.from = x.to = x.route = null;
+    renderModal();
+  } else if (act === 'mode') {
+    x.mode = t.dataset.mode;
+    x.route = null;
+    setSeg(t.closest('.seg'), b => b === t); // in place, so the pill can slide
+    refreshItem(x);
+    routeCommute(x);
+  } else if (act === 'icon') {
+    x.icon = t.dataset.icon;
+    t.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === t));
+    $('#modal .badge').innerHTML = PIN_ICONS[x.icon];
+  } else if (act === 'pick') {
+    setPick({ place: t.dataset.place });
+  }
+});
+$('#modal').addEventListener('input', e => {
+  const t = e.target, x = cur();
+  if (!x) return;
+  if (t.dataset.field === 'name') x.name = t.value.trim();
+  else if (t.dataset.place) {
+    const q = t.value.trim();
+    clearTimeout(suggest.timer);
+    if (q.length < 3) { closeSug(); return; }
+    suggest.timer = setTimeout(() => suggestPlaces(x, t.dataset.place, q, t), 220);
+  }
+});
+$('#modal').addEventListener('focusout', e => { if (e.target === sug.input) closeSug(); });
+$('#modal').addEventListener('scroll', placeSug, true);
+$('#modal').addEventListener('keydown', e => {
+  const t = e.target;
+  if (t.dataset.field === 'name' && e.key === 'Enter') { saveEditor(); return; }
+  if (!t.dataset.place) return;
+  const mine = sug.input === t && !sug.box.hidden, opts = mine ? [...sug.box.querySelectorAll('button')] : [], hot = opts.find(b => b.classList.contains('hot'));
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (!opts.length) return;
+    e.preventDefault();
+    const i = (opts.indexOf(hot) + (e.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length;
+    opts.forEach((b, k) => b.classList.toggle('hot', k === i));
+    opts[i].scrollIntoView({ block: 'nearest' });
+  } else if (e.key === 'Enter') {
+    clearTimeout(suggest.timer);
+    if (hot) hot.click();
+    else if (t.value.trim()) searchPlace(cur(), t.dataset.place, t.value.trim(), t);
+  } else if (e.key === 'Escape' && mine) {
+    closeSug();
+    e.stopPropagation();
+  }
+});
+
+// ---------- map interaction ----------
+const ptOf = e => { const r = stage.getBoundingClientRect(); return L.point(e.clientX - r.left, e.clientY - r.top); };
+const lngLat = (role, pt) => { const ll = (role === 'base' ? mapA : mapB).containerPointToLatLng(pt); return [ll.lng, ll.lat]; };
+function overHit(pt) {
+  const p = lngLat('over', pt);
+  return inBox(p, V.over.bbox) && inGeom(p, V.over.merged);
+}
+function unitAt(role, pt) {
+  const p = lngLat(role, pt);
+  return V[role].c.units.find(u => inBox(p, u.bbox) && inGeom(p, u.geom));
+}
+function setHover(role, u) {
+  const id = u ? u.id : null;
+  if (hover.id === id && hover.role === role) return;
+  if (hover.layer) hover.layer.remove();
+  Object.assign(hover, { role, id, layer: null });
+  if (u) hover.layer = L.polygon(toLL(u.geom), { interactive: false, renderer: LAY[role].lines.r, color: COLORS[role], weight: 2, fillColor: COLORS[role], fillOpacity: 0.2 }).addTo(LAY[role].lines.g);
+}
+
+function mapClick(pt) {
+  if (pick) {
+    const x = cur(), role = roleOf(x.city), kind = pick.place;
+    if (!role) return;
+    const p = lngLat(role, pt), point = { lat: p[1], lng: p[0], label: `${p[1].toFixed(4)}, ${p[0].toFixed(4)}` };
+    setPick(null);
+    setPlace(x, kind, point);
+    nameOf(point).then(name => {
+      if (!name) return;
+      if (kind === 'at') { if (x.lat !== point.lat || x.lng !== point.lng) return; x.label = name; } else if (x[kind] === point) point.label = name; else return;
+      const input = cur() === x && $(`#modal input[data-place="${kind}"]`);
+      if (input && document.activeElement !== input) input.value = name;
+      refreshItem(x);
+      save();
+    });
+  } else if (edit) {
+    const u = unitAt(edit, pt);
+    if (u) toggleUnit(edit, u.id);
+  }
+}
+mapA.on('click', e => mapClick(e.containerPoint));
+
+// Grabbing inside the overlay's outline moves the overlay instead of panning the map.
+let grab = null, swallowClick = false;
+stage.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || !e.isPrimary || state.lock || pick || e.target.closest('.hud')) return;
+  const pt = ptOf(e);
+  if (!overHit(pt)) return;
+  e.preventDefault();   // no compat mousedown, so Leaflet never starts a pan
+  e.stopPropagation();
+  grab = { id: e.pointerId, x: e.clientX, y: e.clientY, pa: CRS.project(L.latLng(state.anchor.a)), moved: false };
+  stage.setPointerCapture(e.pointerId);
+}, true);
+stage.addEventListener('pointermove', e => {
+  if (grab && e.pointerId === grab.id) {
+    const dx = e.clientX - grab.x, dy = e.clientY - grab.y;
+    if (!grab.moved && Math.hypot(dx, dy) < 4) return;
+    grab.moved = true;
+    stage.classList.add('grabbing');
+    const res = EARTH / (256 * Math.pow(2, mapA.getZoom()));
+    const ll = CRS.unproject(L.point(grab.pa.x + dx * res, grab.pa.y - dy * res));
+    state.anchor.a = { lat: ll.lat, lng: ll.lng };
+    syncSlaves();
+    followOverlay();
+    drawRings();
+    return;
+  }
+  const tip = $('#tip');
+  if (e.target.closest('.hud')) { stage.classList.remove('can-grab'); tip.hidden = true; return; }
+  const pt = ptOf(e);
+  stage.classList.toggle('can-grab', !state.lock && !pick && !edit && overHit(pt));
+  const u = edit && !pick ? unitAt(edit, pt) : null;
+  if (edit) setHover(edit, u);
+  tip.hidden = !u;
+  if (u) {
+    const c = V[edit].c, part = c.partText(u);
+    tip.textContent = `${c.unitText(u)}${part ? ', ' + part : ''}: click to ${V[edit].sel.has(u.id) ? 'remove' : 'add'}`;
+    tip.style.left = pt.x + 14 + 'px';
+    tip.style.top = pt.y + 14 + 'px';
+  }
+});
+stage.addEventListener('pointerleave', () => { $('#tip').hidden = true; if (edit) setHover(edit, null); });
+function endGrab(e) {
+  if (!grab || e.pointerId !== grab.id) return;
+  const g = grab;
+  grab = null;
+  stage.classList.remove('grabbing');
+  swallowClick = true;
+  setTimeout(() => { swallowClick = false; }, 80);
+  if (g.moved) {
+    if (!state.hinted) { state.hinted = true; if (!pick) toast(null); }
+    relabel();
+    renderPlaces();
+    save();
+  } else if (e.type === 'pointerup') mapClick(ptOf(e));
+}
+stage.addEventListener('pointerup', endGrab);
+stage.addEventListener('pointercancel', endGrab);
+stage.addEventListener('click', e => { if (swallowClick) { e.stopPropagation(); swallowClick = false; } }, true);
+
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!$('#add-menu').hidden || !$('#opts-pop').hidden) togglePop(null);
+  else if (pick) setPick(null);
+  else if (draft) cancelEditor();
+  else if (edit) closePicker();
+});
+$('#zin').addEventListener('click', () => mapA.zoomIn(1));
+$('#zout').addEventListener('click', () => mapA.zoomOut(1));
+$('#zfit').addEventListener('click', fitAll);
+
+// ---------- go ----------
+function update() {
+  compute('base');
+  compute('over');
+  syncSlaves(); // the overlay city or its anchor may have changed without the base map moving
+  if (edit) renderPicker(); else $('#picker').classList.remove('open'); // the drawer slides over the panel
+  renderCities();
+  renderPlaces();
+  renderOptions();
+  syncModal();
+  renderToolbar();
+  measureSheet();
+  if (!edit) $('#tip').hidden = true;
+  draw();
+  save();
+}
+
+// Small screens: map controls sit just above the bottom sheet, so its height is published to CSS.
+const measureSheet = () => document.documentElement.style.setProperty('--sheet-h', $('#left').offsetHeight + 'px');
+new ResizeObserver(measureSheet).observe($('#left'));
+mapA.setView(city[state.base].center, 11);
+ready = true;
+syncSlaves();
+update();
+if (edit) fitCity(edit, false); else fitAll(false);
+renderPlaces(); // the line-up control reads positions, which the fit just changed
+for (const c of state.commutes) if (done(c) && !c.route) routeCommute(c);
+if (!state.hinted && !edit) toast(`Drag ${V.over.c.name} to move it across ${V.base.c.name}`, 30000);
+window.cityOverlay = { mapA, mapB, mapT, state, V }; // handy in the console
+})();

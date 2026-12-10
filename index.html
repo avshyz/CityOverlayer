@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>City Overlay</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="stage">
+  <div id="mapA" class="map"></div>
+  <div id="mapB" class="map slave"></div>
+  <div id="mapT" class="map slave"></div>
+
+  <div id="toolbar" class="hud">
+    <div class="seg" id="detail-seg" role="group" aria-label="Detail">
+      <button data-detail="outline">Outline</button>
+      <button data-detail="districts">Districts</button>
+    </div>
+    <div class="seg" id="street-seg" role="group" aria-label="Background">
+      <button data-street="0">Plain</button>
+      <button data-street="1">Street map</button>
+    </div>
+  </div>
+
+  <div id="zoomctl" class="hud">
+    <button id="zin" aria-label="Zoom in" data-tip="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button id="zout" aria-label="Zoom out" data-tip="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <button id="zfit" aria-label="Fit both cities" data-tip="Fit both cities"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+  </div>
+
+  <div id="dock" class="hud">
+    <div id="fabs">
+      <button id="opts-btn" class="fab" aria-label="Map options" data-tip="Map options" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></button>
+      <button id="add-btn" class="fab primary" aria-label="Add a commute or a pin" data-tip="Add a commute or a pin" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    </div>
+    <div id="add-menu" class="pop" hidden>
+      <button data-add="commute"><span class="badge"><svg viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg></span><span><b>Commute</b><small>A trip between two places</small></span></button>
+      <button data-add="pin"><span class="badge"><svg viewBox="0 0 24 24"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg></span><span><b>Pin</b><small>A named place with an icon</small></span></button>
+    </div>
+    <div id="opts-pop" class="pop" hidden>
+      <h2>Map options</h2>
+      <div id="opts"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="hud" hidden></div>
+  <div id="tip" hidden></div>
+  <div id="credit" class="hud"></div>
+</main>
+
+<div id="left">
+  <aside id="panel">
+    <header class="brand">
+      <h1>City Overlay</h1>
+      <div class="seg icons" id="stat-seg" role="group" aria-label="Statistic">
+        <button data-stat="area" data-tip="Compare total area" aria-label="Compare total area"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2.5" stroke-dasharray="4.2 3.4"/></svg></button>
+        <button data-stat="built" data-tip="Compare built-up land (estimated from OpenStreetMap land use)" aria-label="Compare built-up land"><svg viewBox="0 0 24 24"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4M10 10h4M10 14h4M10 18h4"/></svg></button>
+      </div>
+    </header>
+    <section id="cities"></section>
+  </aside>
+  <div id="places" hidden>
+    <button id="places-head" aria-expanded="true" aria-controls="places-body">
+      <h2>Commutes and pins</h2><span id="places-count"></span>
+      <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div id="places-body">
+      <div id="items"></div>
+      <div id="align"></div>
+    </div>
+  </div>
+</div>
+
+<aside id="picker" class="drawer"></aside>
+
+<div id="modal-layer" hidden>
+  <div id="scrim"></div>
+  <div id="modal" role="dialog" aria-modal="true" aria-label="Commute or pin"></div>
+</div>
+<div id="suggest" role="listbox" aria-label="Suggestions" hidden></div>
+<div id="tooltip" hidden></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/polygon-clipping@0.15.7/dist/polygon-clipping.umd.min.js"></script>
+<script src="data/berlin.js"></script>
+<script src="data/vienna.js"></script>
+<script src="data/telaviv.js"></script>
+<script src="data/haifa.js"></script>
+<script src="data/ashdod.js"></script>
+<script src="data/weimar.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

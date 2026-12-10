@@ -1,0 +1,31 @@
+# City Overlay
+
+Lay one city over another at true scale and compare them: outlines, districts, a street map
+underneath, built-up area, and commutes or pinned places in each city.
+
+Cities: Berlin, Vienna, Tel Aviv (Gush Dan), Haifa, Ashdod, Weimar.
+
+**Live:** https://avshyz.github.io/CityOverlayer/
+
+## Run locally
+
+It is a static site with no build step:
+
+```bash
+python3 -m http.server 8765
+```
+
+then open http://localhost:8765.
+
+## Data
+
+- Boundaries: Geoportal Berlin (ALKIS Ortsteile, Umweltzone), Stadt Wien (data.wien.gv.at),
+  OpenStreetMap contributors (Israeli municipalities, Weimar) via Nominatim.
+- Coastline and built-up land: OpenStreetMap data from OpenFreeMap vector tiles.
+- Built-up area is an estimate: land mapped as residential, commercial, industrial, retail,
+  institutional or railway, minus mapped parks, woods and water.
+- Live services used by the page: OpenStreetMap and Esri map tiles, Photon and Nominatim for
+  place search, routing.openstreetmap.de (OSRM) for routes.
+
+`tools/` holds the scripts that fetch the raw data and build `data/*.js`
+(`python3 tools/build_data.py RAW_DIR`).
