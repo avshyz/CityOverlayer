@@ -538,9 +538,17 @@ input.field { -webkit-appearance: none; appearance: none; }
   text-overflow: ellipsis;
 }
 #suggest button:hover, #suggest button.hot { background: var(--soft); color: var(--ink); }
+#suggest button.pin { display: flex; align-items: center; gap: 9px; }
+#suggest .pin-ic { display: grid; place-items: center; width: 22px; height: 22px; flex: none; border-radius: 50%; background: var(--soft); color: var(--ink-2); }
+#suggest .pin-ic svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#suggest button.pin b { display: block; font-weight: 600; color: var(--ink); }
+#suggest button.pin small { display: block; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #suggest .msg { margin: 0; padding: 7px 10px; font-size: 12.5px; color: var(--ink-3); }
 .summary { display: flex; align-items: baseline; gap: 8px; margin: 9px 2px 0; font-size: 13px; color: var(--ink-2); }
 .summary b { font-size: 16px; font-weight: 680; letter-spacing: -0.01em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.summary:empty { display: none; }
+.summary { transition: opacity 0.15s ease-out; }
+.summary.pending { opacity: 0.45; }
 .summary .sub { margin-left: auto; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
 #align:not(:empty) { margin: 6px 8px 4px; }
 .align { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12.5px; color: var(--ink-2); }

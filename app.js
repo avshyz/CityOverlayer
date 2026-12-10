@@ -951,7 +951,7 @@ function drawPlaces() {
     }
     if (c.route) {
       const m = midpoint(c.route.coords);
-      top(role, `<b>${esc(c.name || city[c.city].name)}</b><br>${esc(routeText(c))}`, 'chip', [m[1], m[0]], { rank: 9, must: true, offs: CHIP_OFFS });
+      top(role, `<b>${esc(commuteTitle(c))}</b><br>${esc(routeText(c))}`, 'chip', [m[1], m[0]], { rank: 9, must: true, offs: CHIP_OFFS });
     }
   }
   for (const p of state.pins) {
@@ -1302,7 +1302,7 @@ let draft = null; // { isNew, data }: the commute or pin open in the dialog. Not
 const cur = () => draft && draft.data;
 
 function summary(c) {
-  if (!done(c)) return '<span>Set both ends to see the route.</span>';
+  if (!done(c)) return '';
   if (!c.route) return '<span>Finding a route…</span>';
   if (c.route.straight) return `<b>${crowKm(c).toFixed(1)} km</b><span>in a straight line${c.route.failed ? ', routing unavailable' : ''}</span>`;
   return `<b>${c.route.km.toFixed(1)} km</b><span>${fmtMin(c.route.min)} ${MODE_BY[c.mode]}</span><span class="sub">${crowKm(c).toFixed(1)} km straight</span>`;
@@ -1418,7 +1418,28 @@ function refreshItem(x) {
   renderPlaces();
   if (cur() !== x || x.icon) return;
   const sum = $('#modal .summary');
-  if (sum) sum.innerHTML = summary(x);
+  if (sum) setSummary(sum, x);
+}
+// Changing the mode keeps the last route's figures, dimmed, until the new route arrives. Then the
+// old figures fade out and the new ones fade in (Emil Kowalski's rules: ease-out, under 300ms, the
+// exit quicker than the entrance, a small blur to hide the swap).
+const SUM_EASE = 'cubic-bezier(0.23, 1, 0.32, 1)';
+function setSummary(sum, x) {
+  const html = summary(x), had = !!sum.querySelector('b');
+  if (!x.route && done(x) && had) { sum.classList.add('pending'); return; }
+  sum.dataset.next = html;
+  if (sum.innerHTML === html) { sum.classList.remove('pending'); return; }
+  if (!had || REDUCED || !sum.animate) { sum.innerHTML = html; sum.classList.remove('pending'); return; }
+  if (sum.dataset.fading) return; // the fade already running puts in whatever came last
+  sum.dataset.fading = '1';
+  const out = sum.animate([{ opacity: getComputedStyle(sum).opacity, filter: 'blur(0px)' }, { opacity: 0, filter: 'blur(2px)' }], { duration: 120, easing: 'ease-in', fill: 'forwards' });
+  out.onfinish = () => {
+    sum.innerHTML = sum.dataset.next;
+    sum.classList.remove('pending');
+    delete sum.dataset.fading;
+    out.cancel();
+    sum.animate([{ opacity: 0, filter: 'blur(2px)', transform: 'translateY(3px)' }, { opacity: 1, filter: 'blur(0px)', transform: 'none' }], { duration: 200, easing: SUM_EASE });
+  };
 }
 
 // Which ends of the two commutes currently coincide on screen, if any.
@@ -1505,8 +1526,25 @@ function closeSug() {
   sug.input = sug.pick = null;
 }
 const sugNote = (input, text) => openSug(input, `<p class="msg">${text}</p>`, null);
+// A commute's ends can be any of the saved pins in its city: they come first in the list, matched
+// on their name or address, and show up as soon as the field is focused.
+function pinHits(x, kind, q) {
+  if (kind === 'at') return [];
+  q = q.toLowerCase();
+  return state.pins
+    .filter(p => p.city === x.city && p.lat != null && (!q || (p.name || '').toLowerCase().includes(q) || (p.label || '').toLowerCase().includes(q)))
+    .map(p => ({ lat: p.lat, lng: p.lng, label: p.name || p.label, pin: p }));
+}
 function showResults(x, kind, input, res) {
-  openSug(input, res.map((r, i) => `<button data-i="${i}" class="${i ? '' : 'hot'}" role="option">${esc(r.label)}</button>`).join(''), i => setPlace(x, kind, res[i]));
+  const all = [...pinHits(x, kind, input.value.trim()), ...res];
+  if (!all.length) { closeSug(); return; }
+  openSug(input, all.map((r, i) => {
+    const cls = [i ? '' : 'hot', r.pin ? 'pin' : ''].join(' ').trim();
+    const body = r.pin
+      ? `<span class="pin-ic">${PIN_ICONS[r.pin.icon] || ''}</span><span><b>${esc(r.label)}</b>${r.pin.name && r.pin.label ? `<small>${esc(r.pin.label)}</small>` : ''}</span>`
+      : esc(r.label);
+    return `<button data-i="${i}" class="${cls}" role="option">${body}</button>`;
+  }).join(''), i => setPlace(x, kind, { lat: all[i].lat, lng: all[i].lng, label: all[i].label }));
 }
 sug.box.addEventListener('pointerdown', e => e.preventDefault()); // keep the field focused
 sug.box.addEventListener('click', e => {
@@ -1543,7 +1581,7 @@ async function suggestPlaces(x, kind, q, input) {
       if (res.length === 6) break;
     }
     if (document.activeElement !== input) return; // the field was left while the answer was on its way
-    if (res.length) showResults(x, kind, input, res);
+    if (res.length || pinHits(x, kind, q).length) showResults(x, kind, input, res);
     else sugNote(input, 'No suggestions yet. Press Enter for a full search.');
   } catch (e) {
     if (e.name !== 'AbortError') sugNote(input, 'Press Enter to search');
@@ -1669,11 +1707,15 @@ $('#modal').addEventListener('input', e => {
   else if (t.dataset.place) {
     const q = t.value.trim();
     clearTimeout(suggest.timer);
-    if (q.length < 3) { closeSug(); return; }
+    if (q.length < 3) { if (suggest.ctl) suggest.ctl.abort(); showResults(x, t.dataset.place, t, []); return; }
     suggest.timer = setTimeout(() => suggestPlaces(x, t.dataset.place, q, t), 220);
   }
 });
 $('#modal').addEventListener('focusout', e => { if (e.target === sug.input) closeSug(); });
+$('#modal').addEventListener('focusin', e => {
+  const t = e.target, x = cur();
+  if (x && t.dataset.place && t.value.trim().length < 3) showResults(x, t.dataset.place, t, []);
+});
 $('#modal').addEventListener('scroll', placeSug, true);
 $('#modal').addEventListener('keydown', e => {
   const t = e.target;
