@@ -1,5 +1,5 @@
 """Built-up area per district from OSM land use (OpenFreeMap vector tiles, OpenMapTiles schema).
-Usage: python3 fetch_built.py RAW_DIR TILE_URL_TEMPLATE
+Usage: python3 fetch_built.py RAW_DIR TILE_URL_TEMPLATE [city,city]  (with cities, others are kept from built.json)
 Rasterises built land use and each district onto one grid (about 25 m cells) and counts the overlap.
 Writes RAW_DIR/built.json: {city: {unit_id: {"b": built km2, "bi": built km2 inside Berlin's ring}}}."""
 import gzip, json, math, os, sys, time, urllib.request
@@ -148,11 +148,16 @@ CITIES = {
     "haifa": [("h%d" % f["properties"]["osm_id"], f["geometry"]) for f in load("haifa_munis.json")],
     "ashdod": [("a1", f["geometry"]) for f in load("ashdod_clean.json")],
     "weimar": [("w1", f["geometry"]) for f in load("weimar.json")],
+    "greifswald": [("g1", f["geometry"]) for f in load("greifswald.json")],
 }
+ONLY = sys.argv[3].split(",") if len(sys.argv) > 3 else list(CITIES)  # optional: just these cities
 RING = [poly for f in load("berlin_uz.json") for poly in polys_of(f["geometry"])]
 
-out = {}
+BUILT_FILE = os.path.join(RAW, "built.json")
+out = json.load(open(BUILT_FILE)) if os.path.exists(BUILT_FILE) and len(ONLY) < len(CITIES) else {}
 for city, units in CITIES.items():
+    if city not in ONLY:
+        continue
     pts = [p for _, g in units for poly in polys_of(g) for p in poly[0]]
     x0, x1 = int(gx(min(p[0] for p in pts))) - 1, int(gx(max(p[0] for p in pts))) + 2
     y0, y1 = int(gy(max(p[1] for p in pts))) - 1, int(gy(min(p[1] for p in pts))) + 2
@@ -196,4 +201,4 @@ for city, units in CITIES.items():
     out[city] = {k: {"b": round(v["b"], 3), **({"bi": round(v["bi"], 3)} if city == "berlin" else {})} for k, v in res.items()}
     T = sum(v["t"] for v in res.values()); B = sum(v["b"] for v in res.values())
     print("%-8s tiles %3d  area %7.1f km2  built-up %6.1f km2 (%.0f%%)" % (city, ntiles, T, B, 100 * B / T), flush=True)
-json.dump(out, open(os.path.join(RAW, "built.json"), "w"))
+json.dump(out, open(BUILT_FILE, "w"))

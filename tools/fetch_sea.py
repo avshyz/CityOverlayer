@@ -1,5 +1,5 @@
 """Fetch ocean polygons around the coastal cities from OpenFreeMap vector tiles (OpenMapTiles schema, OSM data).
-Usage: python3 fetch_sea.py RAW_DIR TILE_URL_TEMPLATE
+Usage: python3 fetch_sea.py RAW_DIR TILE_URL_TEMPLATE [city,city]
 Writes RAW_DIR/sea_<city>.json: {"polys": [[ring, ...], ...]} in lon/lat, one entry per tile polygon."""
 import gzip, json, math, sys, time, urllib.request
 
@@ -124,8 +124,12 @@ def fetch(tx, ty):
     raise err
 
 
-SOURCES = {"telaviv": ("il_munis.json", 34.84), "ashdod": ("ashdod_clean.json", 99), "haifa": ("haifa_munis.json", 99)}
+SOURCES = {"telaviv": ("il_munis.json", 34.84), "ashdod": ("ashdod_clean.json", 99), "haifa": ("haifa_munis.json", 99),
+           "greifswald": ("greifswald.json", 99)}
+ONLY = sys.argv[3].split(",") if len(sys.argv) > 3 else list(SOURCES)  # optional: just these cities
 for city, (fname, west_of) in SOURCES.items():
+    if city not in ONLY:
+        continue
     tiles = set()
     for f in json.load(open(RAW + "/" + fname))["features"]:
         x0, y0, x1, y1 = bbox(f["geometry"])

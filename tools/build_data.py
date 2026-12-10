@@ -10,6 +10,7 @@ RAW_DIR must hold:
   ashdod_clean.json      OSM admin boundary of Ashdod
   haifa_munis.json       OSM admin boundaries of Haifa, the Krayot, Nesher and Tirat Carmel
   weimar.json            OSM admin boundary of Weimar
+  greifswald.json        OSM admin boundary of Greifswald
   built.json             built-up km2 per district from OSM land use (tools/fetch_built.py), optional
   sea_<city>.json        ocean polygons from OpenFreeMap vector tiles (OSM data), for the coastal cities
 
@@ -240,3 +241,7 @@ write("haifa", {"units": haifa, "sea": sea("haifa")})
 # Weimar
 weimar = build([{"id": "w1", "name": "Weimar", "group": "Weimar", "polys": polys_of(f["geometry"])} for f in load("weimar.json")])
 write("weimar", {"units": weimar})
+
+# Greifswald (on the Baltic: the bay and the Bodden are cut out)
+greifswald = build([{"id": "g1", "name": "Greifswald", "group": "Greifswald", "polys": polys_of(f["geometry"])} for f in load("greifswald.json")])
+write("greifswald", {"units": greifswald, "sea": sea("greifswald")})
