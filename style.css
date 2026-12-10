@@ -362,8 +362,9 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 .divider + .city { padding: 19px 14px 13px; } /* room for the swap button on the divider */
 .city-top { position: relative; display: flex; align-items: center; gap: 8px; }
 /* row 1: role icon, city name, extent slider; row 2: what the extent is, and its size */
-.city-top .sel.name { flex: none; margin-left: -2px; padding-right: 22px; }
-.city-top .seg { flex: none; }
+/* the name field matches the slider beside it: same height, same corner radius */
+.city-top .sel.name { flex: 0 1 auto; min-width: 0; height: 34px; border-radius: 10px; margin-left: -2px; field-sizing: content; }
+.city-top .seg { flex: none; margin-left: auto; } /* flush right, in line with the area figure below */
 .city .seg.icons button { width: 30px; }
 .km { margin-left: auto; font-size: 18px; font-weight: 680; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .km small { display: inline-block; font-size: 12px; font-weight: 500; color: var(--ink-3); letter-spacing: 0; white-space: pre; }
