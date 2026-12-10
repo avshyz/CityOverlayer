@@ -149,6 +149,7 @@ CITIES = {
     "ashdod": [("a1", f["geometry"]) for f in load("ashdod_clean.json")],
     "weimar": [("w1", f["geometry"]) for f in load("weimar.json")],
     "greifswald": [("g1", f["geometry"]) for f in load("greifswald.json")],
+    "rehovot": [("r1", f["geometry"]) for f in load("rehovot.json")],
 }
 ONLY = sys.argv[3].split(",") if len(sys.argv) > 3 else list(CITIES)  # optional: just these cities
 RING = [poly for f in load("berlin_uz.json") for poly in polys_of(f["geometry"])]

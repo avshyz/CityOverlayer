@@ -110,6 +110,10 @@ const CITIES = {
     name: 'Greifswald', center: [54.0960, 13.3780],
     presets: [{ id: 'all', label: 'All of Greifswald', test: () => true }],
   },
+  rehovot: {
+    name: 'Rehovot', center: [31.8946, 34.8093],
+    presets: [{ id: 'all', label: 'All of Rehovot', test: () => true }],
+  },
 };
 
 // ---------- geometry (coordinates are [lng, lat]; a geom is a MultiPolygon array) ----------

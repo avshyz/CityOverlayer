@@ -11,6 +11,7 @@ RAW_DIR must hold:
   haifa_munis.json       OSM admin boundaries of Haifa, the Krayot, Nesher and Tirat Carmel
   weimar.json            OSM admin boundary of Weimar
   greifswald.json        OSM admin boundary of Greifswald
+  rehovot.json           OSM admin boundary of Rehovot (the Rehovot feature of il_munis.json)
   built.json             built-up km2 per district from OSM land use (tools/fetch_built.py), optional
   sea_<city>.json        ocean polygons from OpenFreeMap vector tiles (OSM data), for the coastal cities
 
@@ -245,3 +246,7 @@ write("weimar", {"units": weimar})
 # Greifswald (on the Baltic: the bay and the Bodden are cut out)
 greifswald = build([{"id": "g1", "name": "Greifswald", "group": "Greifswald", "polys": polys_of(f["geometry"])} for f in load("greifswald.json")])
 write("greifswald", {"units": greifswald, "sea": sea("greifswald")})
+
+# Rehovot (also part of Gush Dan's outer ring; here as a city of its own)
+rehovot = build([{"id": "r1", "name": "Rehovot", "group": "Rehovot", "polys": polys_of(f["geometry"])} for f in load("rehovot.json")])
+write("rehovot", {"units": rehovot})
