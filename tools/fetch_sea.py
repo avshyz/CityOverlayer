@@ -125,7 +125,7 @@ def fetch(tx, ty):
 
 
 SOURCES = {"telaviv": ("il_munis.json", 34.84), "ashdod": ("ashdod_clean.json", 99), "haifa": ("haifa_munis.json", 99),
-           "greifswald": ("greifswald.json", 99)}
+           "greifswald": ("greifswald.json", 99), "vancouver": ("van_all.json", 999)}
 ONLY = sys.argv[3].split(",") if len(sys.argv) > 3 else list(SOURCES)  # optional: just these cities
 for city, (fname, west_of) in SOURCES.items():
     if city not in ONLY:

@@ -12,6 +12,7 @@ RAW_DIR must hold:
   weimar.json            OSM admin boundary of Weimar
   greifswald.json        OSM admin boundary of Greifswald
   rehovot.json           OSM admin boundary of Rehovot (the Rehovot feature of il_munis.json)
+  van_all.json           Vancouver's 22 local areas and its neighbouring municipalities (tools/fetch_vancouver.py)
   built.json             built-up km2 per district from OSM land use (tools/fetch_built.py), optional
   sea_<city>.json        ocean polygons from OpenFreeMap vector tiles (OSM data), for the coastal cities
 
@@ -250,3 +251,8 @@ write("greifswald", {"units": greifswald, "sea": sea("greifswald")})
 # Rehovot (also part of Gush Dan's outer ring; here as a city of its own)
 rehovot = build([{"id": "r1", "name": "Rehovot", "group": "Rehovot", "polys": polys_of(f["geometry"])} for f in load("rehovot.json")])
 write("rehovot", {"units": rehovot})
+
+# Vancouver: the city's 22 local areas, and the neighbouring municipalities for the wider extent
+vancouver = build([{"id": f["properties"]["id"], "name": f["properties"]["name"], "group": f["properties"]["name"],
+                    "tier": f["properties"]["tier"], "polys": polys_of(f["geometry"])} for f in load("van_all.json")])
+write("vancouver", {"units": vancouver, "sea": sea("vancouver")})

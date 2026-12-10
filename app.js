@@ -114,6 +114,15 @@ const CITIES = {
     name: 'Rehovot', center: [31.8946, 34.8093],
     presets: [{ id: 'all', label: 'All of Rehovot', test: () => true }],
   },
+  vancouver: {
+    name: 'Vancouver', center: [49.2827, -123.1207],
+    presets: [
+      { id: 'proper', label: 'City of Vancouver', test: u => u.tier === 'city' },
+      { id: 'downtown', label: 'Downtown & West End', test: u => u.name === 'Downtown' || u.name === 'West End' },
+      { id: 'metro', label: 'Vancouver + neighbouring cities', test: () => true },
+    ],
+    listGroup: u => (u.tier === 'city' ? 'City of Vancouver' : 'Neighbouring cities'),
+  },
 };
 
 // ---------- geometry (coordinates are [lng, lat]; a geom is a MultiPolygon array) ----------
