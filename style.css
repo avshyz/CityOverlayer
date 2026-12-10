@@ -49,9 +49,11 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 #stage.picking .leaflet-container, #stage.editing .leaflet-container { cursor: crosshair !important; }
 
 .hud { position: absolute; z-index: 10; }
+/* centred on the screen; on narrower windows it moves right just enough to clear the panel
+   (175px is half the toolbar's width plus a little air) */
 #toolbar {
   top: var(--gap);
-  left: calc(var(--panel-w) + var(--gap) + (100% - var(--panel-w) - var(--gap)) / 2);
+  left: max(50%, calc(var(--panel-w) + 2 * var(--gap) + 175px));
   transform: translateX(-50%);
   display: flex;
   gap: 8px;
@@ -351,15 +353,19 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 
 /* cities */
 .pair { border: 1px solid var(--line); border-radius: 14px; }
-.city { padding: 12px 14px 16px; }
-.divider + .city { padding: 16px 14px 14px; }
+.city { padding: 12px 14px 19px; }
+.divider + .city { padding: 19px 14px 13px; } /* room for the swap button on the divider */
 .city-top { position: relative; display: flex; align-items: center; gap: 8px; }
-.city-top .sel.name { margin-left: -2px; }
+/* row 1: role icon, city name, extent slider; row 2: what the extent is, and its size */
+.city-top .sel.name { flex: none; margin-left: -2px; padding-right: 22px; }
+.city-top .seg { flex: none; }
+.city .seg.icons button { width: 30px; }
 .km { margin-left: auto; font-size: 18px; font-weight: 680; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .km small { display: inline-block; font-size: 12px; font-weight: 500; color: var(--ink-3); letter-spacing: 0; white-space: pre; }
 .km .built { display: inline-block; overflow: hidden; vertical-align: bottom; white-space: pre; }
 .km .built.off { width: 0; opacity: 0; }
-.city-sub { position: relative; display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.city-sub { position: relative; display: flex; align-items: baseline; gap: 10px; margin-top: 6px; }
+.city-sub .current { padding: 0; }
 .divider { position: relative; height: 0; border-top: 1px solid var(--line); }
 .swap {
   position: absolute;
@@ -587,6 +593,10 @@ input.field { -webkit-appearance: none; appearance: none; }
 .picker-foot b { color: var(--ink); font-weight: 650; }
 
 /* ---------- small screens: the panel becomes a bottom sheet ---------- */
+/* just above phone widths the toolbar and the add and options buttons do not fit on one row */
+@media (min-width: 761px) and (max-width: 880px) {
+  #dock { top: calc(var(--gap) + 46px); }
+}
 @media (max-width: 760px) {
   :root { --panel-w: 0px; --gap: 8px; }
   /* the panel is a sheet flush with the bottom edge; map chrome sits just above it (--sheet-h is set by script) */

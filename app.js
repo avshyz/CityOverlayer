@@ -483,7 +483,7 @@ function tweenNum(el, key, to, fmt) {
   };
   requestAnimationFrame(step);
 }
-// Text that changed slides in from below while a ghost of the old text leaves upwards.
+// Text that changed: the old text fades out where it stood, then the new text fades in.
 const lastText = new Map();
 function swapText(el, key, text = el.textContent) {
   const was = lastText.get(key);
@@ -503,17 +503,17 @@ function swapText(el, key, text = el.textContent) {
   ghost.textContent = was;
   Object.assign(ghost.style, { position: 'absolute', left: r.left - pr.left + 'px', top: r.top - pr.top + 'px', margin: 0, pointerEvents: 'none' });
   el.offsetParent.appendChild(ghost);
-  play(ghost, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-9px)' }], 200, 'ease-in');
-  setTimeout(() => ghost.remove(), 190);
-  play(el, [{ opacity: 0, transform: 'translateY(9px)' }, { opacity: 0, transform: 'translateY(9px)', offset: 0.2 }, { opacity: 1, transform: 'none' }], 480);
+  play(ghost, [{ opacity: 1 }, { opacity: 0 }], 160, 'ease-out');
+  setTimeout(() => ghost.remove(), 170);
+  play(el, [{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1 }], 400, 'ease-in-out');
 }
 // Extent slider: items the new city adds grow in, items it drops shrink away.
 const lastCount = new Map();
 function segItems(seg, key) {
-  const btns = [...seg.querySelectorAll('button[data-preset]')], n = btns.length, was = lastCount.get(key);
+  const btns = [...seg.querySelectorAll('button[data-preset]')], n = btns.length, was = lastCount.get(key), bw = (seg.querySelector('button') || {}).offsetWidth || 32;
   lastCount.set(key, n);
   if (was == null || was === n || REDUCED) return;
-  for (let i = was; i < n; i++) play(btns[i], [{ width: '0px', opacity: 0, transform: 'scale(0.4)' }, { width: '32px', opacity: 1, transform: 'none' }], 460);
+  for (let i = was; i < n; i++) play(btns[i], [{ width: '0px', opacity: 0, transform: 'scale(0.4)' }, { width: bw + 'px', opacity: 1, transform: 'none' }], 460);
   for (let i = n; i < was; i++) {
     const ghost = document.createElement('button');
     ghost.className = 'leaving';
@@ -521,7 +521,7 @@ function segItems(seg, key) {
     ghost.setAttribute('aria-hidden', 'true');
     ghost.innerHTML = extentIcon(i, was);
     seg.appendChild(ghost);
-    play(ghost, [{ width: '32px', marginLeft: '0px', opacity: 1, transform: 'none' }, { width: '0px', marginLeft: '-2px', opacity: 0, transform: 'scale(0.4)' }], 300, 'ease-in');
+    play(ghost, [{ width: bw + 'px', marginLeft: '0px', opacity: 1, transform: 'none' }, { width: '0px', marginLeft: '-2px', opacity: 0, transform: 'scale(0.4)' }], 300, 'ease-in');
     setTimeout(() => ghost.remove(), 280);
   }
 }
@@ -640,15 +640,32 @@ function fade(layer, from, to) {
   if (el && el.animate) el.animate([{ opacity: from }, { opacity: to }], { duration: 560, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'both' });
   return layer;
 }
-function drawRole(role) {
-  const v = V[role], c = v.c, lay = LAY[role], col = COLORS[role];
+// On a swap each city keeps its shape but takes the other role's colours; they ease across.
+function hue(layer, from, to) {
+  const el = layer.getElement && layer.getElement();
+  if (el && el.animate && !REDUCED) el.animate([from, to], { duration: 260, easing: 'ease-out' });
+}
+// Over the street map the overlay's fill must be see-through. On the plain canvas a flat tint of the
+// same strength keeps it one colour whether or not the base city is underneath. The base city is
+// white land on the grey canvas; on the street map it has no fill, and the map outside it is faded.
+function fillOf(role, dim) {
+  if (role === 'over') return state.street ? { fillColor: COLORS.over, fillOpacity: state.fill * 0.6 * (dim ? 0.35 : 1) } : { fillColor: tint(COLORS.over, state.fill), fillOpacity: dim ? 0.35 : 1 };
+  return state.street ? null : { fillColor: '#fff', fillOpacity: dim ? 0.5 : 0.94 };
+}
+function drawRole(role, recolor) {
+  const v = V[role], c = v.c, lay = LAY[role], col = COLORS[role], other = role === 'base' ? 'over' : 'base';
   lay.fill.g.clearLayers();
   lay.lines.g.clearLayers();
   lay.labels.clearLayers();
   labelItems[role] = [];
   // While one city's areas are being picked, the other steps back.
   const editing = edit === role, dim = !!edit && !editing, districts = state.detail === 'districts';
-  const P = (geom, opts, layer) => L.polygon(toLL(geom), { interactive: false, ...opts, renderer: layer.r }).addTo(layer.g);
+  const lines = []; // everything stroked in this role's colour
+  const P = (geom, opts, layer) => {
+    const l = L.polygon(toLL(geom), { interactive: false, ...opts, renderer: layer.r }).addTo(layer.g);
+    if (opts.color === col) lines.push(l);
+    return l;
+  };
 
   // same city, different selection: animate from the shape that was on screen
   const key = v.eff.map(e => e.key).join(','), was = shapeWas[role];
@@ -660,12 +677,7 @@ function drawRole(role) {
     for (const u of c.units) if (!v.sel.has(u.id)) P(u.geom, { color: '#b9bfc8', weight: 1, opacity: 1, fillColor: '#fff', fillOpacity: 0.85 }, lay.fill);
   }
   if (v.merged.length) {
-    // Over the street map the overlay's fill must be see-through. On the plain canvas a flat tint of the
-    // same strength keeps it one colour whether or not the base city is underneath. The base city is
-    // white land on the grey canvas; on the street map it has no fill, and the map outside it is faded.
-    const fill = role === 'over'
-      ? (state.street ? { fillColor: col, fillOpacity: state.fill * 0.6 * (dim ? 0.35 : 1) } : { fillColor: tint(col, state.fill), fillOpacity: dim ? 0.35 : 1 })
-      : (state.street ? null : { fillColor: '#fff', fillOpacity: dim ? 0.5 : 0.94 });
+    const fill = fillOf(role, dim);
     if (!fill) {
       const [x0, y0, x1, y1] = v.bbox;
       const world = [[y0 - 6, x0 - 9], [y0 - 6, x1 + 9], [y1 + 6, x1 + 9], [y1 + 6, x0 - 9]];
@@ -676,7 +688,8 @@ function drawRole(role) {
       if (parts.gained.length) fade(P(parts.gained, { stroke: false, ...fill }, lay.fill), 0, 1);
       if (parts.lost.length) fade(P(parts.lost, { stroke: false, ...fill }, lay.fill), 1, 0);
     } else {
-      P(v.merged, { stroke: false, ...fill }, lay.fill);
+      const shape = P(v.merged, { stroke: false, ...fill }, lay.fill), was = recolor && fillOf(other, false);
+      if (recolor) hue(shape, { fill: was ? was.fillColor : fill.fillColor, fillOpacity: was ? was.fillOpacity : 0 }, { fill: fill.fillColor, fillOpacity: fill.fillOpacity });
     }
   }
   if (editing) {
@@ -693,6 +706,7 @@ function drawRole(role) {
   const casing = state.street ? P(v.merged, { color: '#fff', weight: 6, opacity: dim ? 0.4 : 0.9, fill: false }, lay.lines) : null;
   const outline = P(v.merged, { color: col, weight: 2.2, opacity: dim ? 0.4 : 1, fill: false }, lay.lines);
   if (morph) { fade(outline, 0, 1); if (casing) fade(casing, 0, 1); }
+  if (recolor) for (const l of lines) hue(l, { stroke: COLORS[other] }, { stroke: col });
   if (dim) return;
 
   if (districts) {
@@ -823,11 +837,14 @@ function drawPlaces() {
   relabel();
 }
 
+const drawnAs = { base: null, over: null }; // which city was last drawn in each role
 function draw() {
   stage.className = (state.street ? 'street' : 'plain') + (edit ? ' editing' : '') + (pick ? ' picking' : '');
   hover.id = hover.layer = null;
-  drawRole('base');
-  drawRole('over');
+  const swappedNow = !!drawnAs.base && state.base !== state.over && drawnAs.base === state.over && drawnAs.over === state.base;
+  drawRole('base', swappedNow);
+  drawRole('over', swappedNow);
+  Object.assign(drawnAs, { base: state.base, over: state.over });
   updateTiles();
   drawRings();
   drawPlaces();
@@ -888,12 +905,12 @@ function renderCities() {
     return `<div class="city ${role}" data-role="${role}" data-flip="card-${keyOf(role)}">
       <div class="city-top"><span class="role-ic" role="img" aria-label="${ROLE_NAME[role]}" data-tip="${ROLE_TIP[role]}">${ICON[role]}</span>
         <select class="sel name" data-act="city" aria-label="${ROLE_NAME[role]} city">${Object.values(city).map(o => `<option value="${o.id}" ${o.id === c.id ? 'selected' : ''}>${o.name}</option>`).join('')}</select>
-        <span class="km"><span class="num">${fmtNum(statOf(v))}</span><small> km²<span class="built${state.stat === 'built' ? '' : ' off" aria-hidden="true'}"> built</span></small></span></div>
-      <div class="city-sub">
         <div class="seg icons" data-key="preset-${keyOf(role)}" role="group" aria-label="What counts as ${c.name}">
           <button data-act="edit" class="${custom ? 'on' : ''}" data-tip="Pick areas yourself" aria-label="Pick areas yourself">${ICON.edit}</button>
-          ${c.presets.map((p, i) => `<button data-act="preset" data-preset="${p.id}" class="${s.preset === p.id ? 'on' : ''}" data-tip="${esc(p.label)}, ${fmtKm2(p.area)}" aria-label="${esc(p.label)}">${extentIcon(i, c.presets.length)}</button>`).join('')}</div>
-        <span class="current" data-tip="${esc(current)}">${esc(current)}</span></div>
+          ${c.presets.map((p, i) => `<button data-act="preset" data-preset="${p.id}" class="${s.preset === p.id ? 'on' : ''}" data-tip="${esc(p.label)}, ${fmtKm2(p.area)}" aria-label="${esc(p.label)}">${extentIcon(i, c.presets.length)}</button>`).join('')}</div></div>
+      <div class="city-sub">
+        <span class="current" data-tip="${esc(current)}">${esc(current)}</span>
+        <span class="km"><span class="num">${fmtNum(statOf(v))}</span><small> km²<span class="built${state.stat === 'built' ? '' : ' off" aria-hidden="true'}"> built</span></small></span></div>
     </div>`;
   };
   let eq = '<span class="note">Nothing to compare yet.</span>', glyph = '', squares = null, bigRole = '', r = 0;
@@ -921,9 +938,14 @@ function renderCities() {
     tweenNum(el.querySelector('.num'), 'km-' + role, statOf(V[role]), fmtNum);
     swapText(el.querySelector('.sel.name'), 'name-' + role, V[role].c.name);
     swapText(el.querySelector('.current'), 'current-' + role);
-    // on the statistic toggle only the word "built" comes or goes; the rest of the line stays as it is
-    const word = el.querySelector('.km .built'), w = word.scrollWidth + 'px', on = state.stat === 'built';
-    if (lastStat && lastStat !== state.stat) play(word, on ? [{ width: '0px', opacity: 0 }, { width: w, opacity: 1 }] : [{ width: w, opacity: 1 }, { width: '0px', opacity: 0 }], 420, 'cubic-bezier(0.4, 0, 0.2, 1)');
+    // On the statistic toggle the word "built" fades while it still has its room, and the line slides
+    // to close or open that room afterwards or before, so nothing is ever clipped mid-word.
+    const word = el.querySelector('.km .built'), w = word.scrollWidth + 'px', on = state.stat === 'built', ease = 'cubic-bezier(0.4, 0, 0.2, 1)';
+    if (lastStat && lastStat !== state.stat) {
+      play(word, on
+        ? [{ width: '0px', opacity: 0, easing: ease }, { width: w, opacity: 0, offset: 0.55 }, { width: w, opacity: 1 }]
+        : [{ width: w, opacity: 1 }, { width: w, opacity: 0, offset: 0.4, easing: ease }, { width: '0px', opacity: 0 }], 460, 'linear');
+    }
     segItems(seg, 'preset-' + role);
   }
   const num = $('#cities .eq .num');
@@ -1577,8 +1599,17 @@ stage.addEventListener('pointerdown', e => {
   e.preventDefault();   // no compat mousedown, so Leaflet never starts a pan
   e.stopPropagation();
   grab = { id: e.pointerId, x: e.clientX, y: e.clientY, pa: CRS.project(L.latLng(state.anchor.a)), moved: false };
-  stage.setPointerCapture(e.pointerId);
+  try { stage.setPointerCapture(e.pointerId); } catch (err) { /* the pointer is already gone */ }
 }, true);
+// On touch screens Leaflet starts its own pan from touchstart, which a cancelled pointerdown does not
+// stop. So the touch that grabbed the overlay is kept from the map too. A second finger means a pinch:
+// the grab is dropped and the map takes over.
+stage.addEventListener('touchstart', e => {
+  if (!grab) return;
+  if (e.touches.length > 1) { grab = null; stage.classList.remove('grabbing'); return; }
+  e.stopPropagation();
+  if (e.cancelable) e.preventDefault();
+}, { capture: true, passive: false });
 stage.addEventListener('pointermove', e => {
   if (grab && e.pointerId === grab.id) {
     const dx = e.clientX - grab.x, dy = e.clientY - grab.y;
