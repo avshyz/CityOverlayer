@@ -46,6 +46,7 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 
 #stage.can-grab .leaflet-container { cursor: grab !important; }
 #stage.grabbing .leaflet-container { cursor: grabbing !important; }
+#stage.space-pan .leaflet-container { cursor: grab !important; }
 #stage.picking .leaflet-container, #stage.editing .leaflet-container { cursor: crosshair !important; }
 
 .hud { position: absolute; z-index: 10; }
@@ -104,6 +105,7 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 #zoomctl button { width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-top: 1px solid var(--line); background: #fff; color: var(--ink-2); transition: background 0.14s; }
 #zoomctl button:first-child { border-top: 0; }
 #zoomctl button:hover { background: var(--soft); color: var(--ink); }
+#zoomctl button.on, #zoomctl button.on:hover { background: var(--ink); color: #fff; }
 
 #credit { right: var(--gap); bottom: 8px; font-size: 10.5px; color: var(--ink-2); padding: 1px 6px; border-radius: 5px; background: rgba(255, 255, 255, 0.72); }
 

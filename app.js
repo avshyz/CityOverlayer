@@ -37,6 +37,8 @@ const ICON = {
   x: '<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>',
   edit: '<svg viewBox="0 0 24 24"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>',
+  lock: '<svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+  unlock: '<svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>',
   // two stacked sheets: the filled one is the role
   base: '<svg viewBox="0 0 24 24"><path d="M12 2.5 21 7l-9 4.5L3 7z" opacity=".45"/><path d="M12 12.5 21 17l-9 4.5L3 17z" fill="currentColor"/></svg>',
   over: '<svg viewBox="0 0 24 24"><path d="M12 12.5 21 17l-9 4.5L3 17z" opacity=".45"/><path d="M12 2.5 21 7l-9 4.5L3 7z" fill="currentColor"/></svg>',
@@ -533,6 +535,7 @@ function stopGlide() {
   cancelAnimationFrame(flight);
   gliding = false;
   mapA.options.zoomSnap = state.street ? 1 : 0.25;
+  checkCovered();
 }
 function glideTo(center, zoom, ms = 650) {
   stopGlide();
@@ -1108,6 +1111,11 @@ function setSeg(seg, match, animate = true) {
 window.addEventListener('resize', () => $$('.seg').forEach(seg => placeThumb(seg, false)));
 
 function renderToolbar() {
+  const lock = $('#zlock');
+  lock.classList.toggle('on', !!state.lock);
+  lock.setAttribute('aria-pressed', !!state.lock);
+  lock.dataset.tip = state.lock ? 'Overlay locked: dragging moves the map. Click to unlock.' : 'Lock the overlay, so dragging moves the map';
+  lock.innerHTML = state.lock ? ICON.lock : ICON.unlock;
   setSeg($('#detail-seg'), b => b.dataset.detail === state.detail);
   setSeg($('#street-seg'), b => (b.dataset.street === '1') === state.street);
 }
@@ -1126,7 +1134,6 @@ function renderOptions() {
     `<label class="opt"><span>Overlay fill</span><input type="range" min="0" max="70" value="${Math.round(state.fill * 100)}" data-opt="fill"></label>`
     + (state.street ? `<label class="opt"><span>Street map style</span><select class="sel" data-opt="style">${Object.entries(TILES).map(([k, t]) => `<option value="${k}" ${state.style === k ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>` : '')
     + sw('rings', 'Distance rings around the overlay centre')
-    + sw('lock', 'Lock the overlay in place')
     + '<div class="opt"><span>Overlay position</span><button class="btn sm" data-act="recenter">Re-centre</button></div>'
     + '<p class="note">Routes come from OSRM (car, bike, walking; no public transport). Address search uses Photon and OpenStreetMap Nominatim. Boundaries: Geoportal Berlin, Stadt Wien (data.wien.gv.at), OpenStreetMap contributors.</p>';
 }
@@ -1590,10 +1597,44 @@ function mapClick(pt) {
 }
 mapA.on('click', e => mapClick(e.containerPoint));
 
+// Desktop: holding Space lets a drag pan the map even where the overlay is under the cursor, as in
+// design tools. It only applies while the pointer is over the map, so Space still presses buttons
+// for anyone using the keyboard elsewhere.
+let spaceDown = false;
+const typing = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+const endSpace = () => { spaceDown = false; stage.classList.remove('space-pan'); };
+document.addEventListener('keydown', e => {
+  if (e.code !== 'Space' || typing(e.target)) return;
+  if (spaceDown) { e.preventDefault(); return; }
+  if (!stage.matches(':hover') || document.querySelector('#stage .hud:hover') || draft || edit) return;
+  e.preventDefault();
+  if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+  spaceDown = true;
+  stage.classList.add('space-pan');
+  stage.classList.remove('can-grab');
+});
+document.addEventListener('keyup', e => { if (e.code === 'Space') endSpace(); });
+window.addEventListener('blur', endSpace);
+
+// When the overlay fills the whole view there is no map left to grab, so say how to move it.
+let covered = false;
+function checkCovered() {
+  if (gliding || !V.over) return;
+  const s = mapA.getSize(), pts = [[2, 2], [s.x - 2, 2], [2, s.y - 2], [s.x - 2, s.y - 2], [s.x / 2, s.y / 2]];
+  const now = V.over.merged.length > 0 && pts.every(p => inGeom(lngLat('over', L.point(p)), V.over.merged));
+  if (now && !covered && !state.lock && !pick && !edit && !draft) {
+    toast(matchMedia('(pointer: coarse)').matches
+      ? 'Two fingers move the map. The lock button holds the overlay still.'
+      : 'Hold Space and drag to move the map, or lock the overlay.', 6000);
+  }
+  covered = now;
+}
+mapA.on('moveend', checkCovered);
+
 // Grabbing inside the overlay's outline moves the overlay instead of panning the map.
 let grab = null, swallowClick = false;
 stage.addEventListener('pointerdown', e => {
-  if (e.button !== 0 || !e.isPrimary || state.lock || pick || e.target.closest('.hud')) return;
+  if (e.button !== 0 || !e.isPrimary || state.lock || spaceDown || pick || e.target.closest('.hud')) return;
   const pt = ptOf(e);
   if (!overHit(pt)) return;
   e.preventDefault();   // no compat mousedown, so Leaflet never starts a pan
@@ -1627,7 +1668,7 @@ stage.addEventListener('pointermove', e => {
   const tip = $('#tip');
   if (e.target.closest('.hud')) { stage.classList.remove('can-grab'); tip.hidden = true; return; }
   const pt = ptOf(e);
-  stage.classList.toggle('can-grab', !state.lock && !pick && !edit && overHit(pt));
+  stage.classList.toggle('can-grab', !state.lock && !spaceDown && !pick && !edit && overHit(pt));
   const u = edit && !pick ? unitAt(edit, pt) : null;
   if (edit) setHover(edit, u);
   tip.hidden = !u;
@@ -1647,6 +1688,7 @@ function endGrab(e) {
   swallowClick = true;
   setTimeout(() => { swallowClick = false; }, 80);
   if (g.moved) {
+    checkCovered();
     if (!state.hinted) { state.hinted = true; if (!pick) toast(null); }
     relabel();
     renderPlaces();
@@ -1663,6 +1705,19 @@ document.addEventListener('keydown', e => {
   else if (pick) setPick(null);
   else if (draft) cancelEditor();
   else if (edit) closePicker();
+});
+if (!$('#zlock')) { // a cached copy of the page from before the lock button existed
+  const b = document.createElement('button');
+  b.id = 'zlock';
+  b.setAttribute('aria-label', 'Lock the overlay');
+  $('#zoomctl').prepend(b);
+}
+$('#zlock').addEventListener('click', () => {
+  state.lock = !state.lock;
+  renderToolbar();
+  stage.classList.remove('can-grab');
+  toast(state.lock ? 'Overlay locked. Dragging moves the map.' : 'Overlay unlocked. Drag it to move it.', 2600);
+  save();
 });
 $('#zin').addEventListener('click', () => mapA.zoomIn(1));
 $('#zout').addEventListener('click', () => mapA.zoomOut(1));
