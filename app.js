@@ -284,7 +284,7 @@ const saved = loadState();
 const state = Object.assign({
   base: 'berlin', over: 'telaviv', detail: 'outline', street: false,
   sel: {}, fill: 0.3, style: 'osm', rings: false, lock: false,
-  anchor: null, commutes: [], pins: [], hinted: false, stat: 'area',
+  anchor: null, commutes: [], pins: [], hinted: false, stat: 'area', cam: null,
 }, saved);
 if (saved.view) { // settings saved by the first version of this page
   state.detail = saved.view === 'districts' || (saved.view === 'map' && saved.mapDistricts) ? 'districts' : 'outline';
@@ -867,7 +867,7 @@ const glyphSquare = (role, big, side) => (big
   ? { transform: 'translate(0px, 0px) scale(1)', backgroundColor: `rgba(${GLYPH_RGB[role]}, 0.14)`, zIndex: 0 }
   : { transform: `translate(6px, -6px) scale(${(side / 42).toFixed(3)})`, backgroundColor: `rgba(${GLYPH_RGB[role]}, 1)`, zIndex: 1 });
 const cssText = o => Object.entries(o).map(([k, v]) => `${k.replace(/[A-Z]/g, m => '-' + m.toLowerCase())}:${v}`).join(';');
-let lastHero = null, shown = null;
+let lastHero = null, shown = null, lastStat = null;
 function renderCities() {
   const a = V.base, b = V.over;
   // On a swap the two cards trade places and carry their numbers and labels with them; on any other
@@ -875,7 +875,7 @@ function renderCities() {
   const swapped = !!shown && shown.base === state.over && shown.over === state.base;
   const keyOf = role => (swapped ? (role === 'base' ? 'over' : 'base') : role);
   if (swapped) {
-    for (const m of [lastNum, lastText, lastCount]) for (const k of ['km', 'current', 'unit', 'name', 'preset']) {
+    for (const m of [lastNum, lastText, lastCount]) for (const k of ['km', 'current', 'name', 'preset']) {
       const x = m.get(k + '-base'), y = m.get(k + '-over');
       m.set(k + '-base', y);
       m.set(k + '-over', x);
@@ -888,7 +888,7 @@ function renderCities() {
     return `<div class="city ${role}" data-role="${role}" data-flip="card-${keyOf(role)}">
       <div class="city-top"><span class="role-ic" role="img" aria-label="${ROLE_NAME[role]}" data-tip="${ROLE_TIP[role]}">${ICON[role]}</span>
         <select class="sel name" data-act="city" aria-label="${ROLE_NAME[role]} city">${Object.values(city).map(o => `<option value="${o.id}" ${o.id === c.id ? 'selected' : ''}>${o.name}</option>`).join('')}</select>
-        <span class="km"><span class="num">${fmtNum(statOf(v))}</span><small> km²${state.stat === 'built' ? ' built' : ''}</small></span></div>
+        <span class="km"><span class="num">${fmtNum(statOf(v))}</span><small> km²<span class="built${state.stat === 'built' ? '' : ' off" aria-hidden="true'}"> built</span></small></span></div>
       <div class="city-sub">
         <div class="seg icons" data-key="preset-${keyOf(role)}" role="group" aria-label="What counts as ${c.name}">
           <button data-act="edit" class="${custom ? 'on' : ''}" data-tip="Pick areas yourself" aria-label="Pick areas yourself">${ICON.edit}</button>
@@ -921,11 +921,15 @@ function renderCities() {
     tweenNum(el.querySelector('.num'), 'km-' + role, statOf(V[role]), fmtNum);
     swapText(el.querySelector('.sel.name'), 'name-' + role, V[role].c.name);
     swapText(el.querySelector('.current'), 'current-' + role);
-    swapText(el.querySelector('.km small'), 'unit-' + role);
+    // on the statistic toggle only the word "built" comes or goes; the rest of the line stays as it is
+    const word = el.querySelector('.km .built'), w = word.scrollWidth + 'px', on = state.stat === 'built';
+    if (lastStat && lastStat !== state.stat) play(word, on ? [{ width: '0px', opacity: 0 }, { width: w, opacity: 1 }] : [{ width: w, opacity: 1 }, { width: '0px', opacity: 0 }], 420, 'cubic-bezier(0.4, 0, 0.2, 1)');
     segItems(seg, 'preset-' + role);
   }
   const num = $('#cities .eq .num');
   if (num) tweenNum(num, 'ratio', r, fmtRatio); else lastNum.delete('ratio');
+
+  lastStat = state.stat;
 
   // each square eases from its last size and opacity to the new one, on its own
   for (const k of ['base', 'over']) {
@@ -1657,8 +1661,25 @@ mapA.setView(city[state.base].center, 11);
 ready = true;
 syncSlaves();
 update();
-if (edit) fitCity(edit, false); else fitAll(false);
+// The map comes back where it was left, as long as the base city is the same one.
+const cam = state.cam;
+if (edit) fitCity(edit, false);
+else if (cam && cam.base === state.base && isFinite(cam.lat) && isFinite(cam.lng) && isFinite(cam.zoom)) {
+  mapA.setView([cam.lat, cam.lng], state.street ? Math.round(cam.zoom) : cam.zoom, { animate: false });
+} else fitAll(false);
 renderPlaces(); // the line-up control reads positions, which the fit just changed
+// Remember the camera once it settles (not on every frame of a glide).
+let camTimer = 0;
+mapA.on('moveend', () => {
+  clearTimeout(camTimer);
+  const keep = () => {
+    if (gliding) { camTimer = setTimeout(keep, 200); return; }
+    const c = mapA.getCenter();
+    state.cam = { base: state.base, lat: +c.lat.toFixed(5), lng: +c.lng.toFixed(5), zoom: +mapA.getZoom().toFixed(3) };
+    save();
+  };
+  camTimer = setTimeout(keep, 300);
+});
 for (const c of state.commutes) if (done(c) && !c.route) routeCommute(c);
 if (!state.hinted && !edit) toast(`Drag ${V.over.c.name} to move it across ${V.base.c.name}`, 30000);
 window.cityOverlay = { mapA, mapB, mapT, state, V }; // handy in the console

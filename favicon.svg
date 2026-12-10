@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- the app's size glyph: one city as a square inside the other -->
+  <rect x="2.5" y="2.5" width="27" height="27" rx="7" fill="#dfe9ff" stroke="#2563eb" stroke-width="3"/>
+  <rect x="7" y="13" width="12" height="12" rx="3" fill="#ea580c"/>
+</svg>

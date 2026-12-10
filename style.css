@@ -357,6 +357,8 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 .city-top .sel.name { margin-left: -2px; }
 .km { margin-left: auto; font-size: 18px; font-weight: 680; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .km small { display: inline-block; font-size: 12px; font-weight: 500; color: var(--ink-3); letter-spacing: 0; white-space: pre; }
+.km .built { display: inline-block; overflow: hidden; vertical-align: bottom; white-space: pre; }
+.km .built.off { width: 0; opacity: 0; }
 .city-sub { position: relative; display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 .divider { position: relative; height: 0; border-top: 1px solid var(--line); }
 .swap {
