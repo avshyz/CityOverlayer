@@ -178,9 +178,15 @@ BUILT_PATH = os.path.join(RAW, "built.json")
 BUILT = json.load(open(BUILT_PATH)) if os.path.exists(BUILT_PATH) else {}
 
 
+SHAPES_PATH = os.path.join(RAW, "built_shapes.json")
+SHAPES = json.load(open(SHAPES_PATH)) if os.path.exists(SHAPES_PATH) else {}
+
+
 def write(city, payload):
     for u in payload["units"]:  # b: built-up km2; bi: the part of it inside Berlin's S-Bahn ring
         u.update(BUILT.get(city, {}).get(u["id"], {}))
+    if SHAPES.get(city):  # built: the built-up land as coarse shapes, from tools/fetch_built.py
+        payload["built"] = SHAPES[city]
     path = os.path.join(OUT, city + ".js")
     with open(path, "w") as f:
         f.write("window.CITY_DATA=window.CITY_DATA||{};window.CITY_DATA[%s]=" % json.dumps(city))

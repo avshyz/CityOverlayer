@@ -1,6 +1,6 @@
 #!/bin/sh
-# Cache busting: index.html loads style.css and app.js with ?v=<first 8 hex digits of the staged
-# file's hash>, so a change to either file gives it a new address and browsers can never pair a
+# Cache busting: index.html loads style.css, app.js and data/*.js with ?v=<first 8 hex digits of the
+# staged file's hash>, so a change to either file gives it a new address and browsers can never pair a
 # new page with an old stylesheet or script. Runs on every commit; enable once per clone with
 #   git config core.hooksPath .githooks
 #
@@ -8,9 +8,9 @@
 # to index.html that are not staged stay out of the commit.
 set -e
 expr=""
-for f in style.css app.js; do
+for f in style.css app.js data/*.js; do
   h=$(git rev-parse ":$f" 2>/dev/null | cut -c1-8) || continue
-  [ -n "$h" ] && expr="$expr s/$f\\?v=[A-Za-z0-9]+\"/$f?v=$h\"/;"
+  [ -n "$h" ] && expr="$expr s#\"$f(\\?v=[A-Za-z0-9]+)?\"#\"$f?v=$h\"#;"
 done
 [ -n "$expr" ] || exit 0
 git rev-parse -q --verify :index.html >/dev/null || exit 0

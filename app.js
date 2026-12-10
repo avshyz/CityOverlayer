@@ -295,6 +295,8 @@ for (const [id, meta] of Object.entries(CITIES)) {
   city[id] = {
     id, unitText: u => u.name, partText: () => '', ...meta, presets: sized,
     units, parents, bbox, byId: new Map(units.map(u => [u.id, u])),
+    // built-up land as coarse shapes (tools/fetch_built.py); they reach a little past the city's edge
+    builtGeom: (raw.built || []).map(poly => ({ poly, bbox: bboxOf([poly]) })),
   };
 }
 
@@ -778,6 +780,34 @@ function shapeDiff(key, a, b) {
   }
   return diffCache.get(key);
 }
+// Built-up land inside the selected part of a city. The data's shapes are cut to the selection here,
+// so they end exactly on its boundary whichever districts are chosen.
+const builtCache = new Map(), openCache = new Map();
+const selKeyOf = v => v.c.id + '|' + v.eff.map(e => e.key).join(',');
+function builtShape(v) {
+  if (!v.c.builtGeom.length || !v.merged.length) return null;
+  const key = selKeyOf(v);
+  if (!builtCache.has(key)) {
+    const [x0, y0, x1, y1] = v.bbox;
+    const near = v.c.builtGeom.filter(b => b.bbox[0] < x1 && b.bbox[2] > x0 && b.bbox[1] < y1 && b.bbox[3] > y0).map(b => b.poly);
+    let out = null;
+    try { out = near.length ? pc.intersection(near, v.merged).filter(p => ringArea(p[0]) > 0.005) : []; }
+    catch (e) { console.warn('built-up clip failed', e); }
+    builtCache.set(key, out && out.length ? out : null);
+  }
+  return builtCache.get(key);
+}
+// Switching between the whole area and built-up land: the built part stays put and the open land fades.
+function builtParts(v, toBuilt) {
+  const key = selKeyOf(v), built = builtShape(v) || [];
+  if (!openCache.has(key)) {
+    let open = [];
+    try { open = pc.difference(v.merged, built).filter(p => ringArea(p[0]) > 0.005); } catch (e) { console.warn('open land failed', e); }
+    openCache.set(key, open);
+  }
+  const open = openCache.get(key);
+  return { same: built, gained: toBuilt ? [] : open, lost: toBuilt ? open : [] };
+}
 function fade(layer, from, to) {
   const el = layer.getElement && layer.getElement();
   if (el && el.animate) el.animate([{ opacity: from }, { opacity: to }], { duration: 560, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'both' });
@@ -811,9 +841,12 @@ function drawRole(role, recolor) {
   };
 
   // same city, different selection: animate from the shape that was on screen
-  const key = v.eff.map(e => e.key).join(','), was = shapeWas[role];
-  const morph = was && was.city === c.id && was.key !== key && was.merged.length && v.merged.length && !edit && !REDUCED && !document.hidden ? was : null;
-  shapeWas[role] = { city: c.id, key, merged: v.merged };
+  // In built mode a city is filled only where it is built up, and its boundary steps back to a dashed line.
+  const selKey = v.eff.map(e => e.key).join(','), builtGeom = state.stat === 'built' && !edit ? builtShape(v) : null;
+  const shape = builtGeom || v.merged, key = selKey + (builtGeom ? '|built' : ''), was = shapeWas[role];
+  const morph = was && was.city === c.id && was.key !== key && was.shape.length && shape.length && !edit && !REDUCED && !document.hidden ? was : null;
+  const reshaped = !!morph && morph.selKey !== selKey; // the boundary changed, not just what is filled inside it
+  shapeWas[role] = { city: c.id, key, selKey, merged: v.merged, shape };
   clearTimeout(settle[role]);
 
   if (editing) {
@@ -821,18 +854,32 @@ function drawRole(role, recolor) {
   }
   if (v.merged.length) {
     const fill = fillOf(role, dim);
+    const parts = !morph ? null : reshaped ? shapeDiff(`${c.id}|${morph.key}>${key}`, morph.shape, shape) : builtParts(v, !!builtGeom);
+    const filling = parts && !reshaped; // the boundary stays and only the open land comes or goes
     if (!fill) {
+      // street map under the base city: everything outside the shape is veiled
+      const veil = { stroke: false, fillColor: '#eef1f4', fillOpacity: 0.55 };
       const [x0, y0, x1, y1] = v.bbox;
       const world = [[y0 - 6, x0 - 9], [y0 - 6, x1 + 9], [y1 + 6, x1 + 9], [y1 + 6, x0 - 9]];
-      L.polygon([world, ...v.merged.map(poly => poly[0].map(p => [p[1], p[0]]))], { interactive: false, renderer: lay.fill.r, stroke: false, fillColor: '#eef1f4', fillOpacity: 0.55 }).addTo(lay.fill.g);
-    } else if (morph) {
-      const parts = shapeDiff(`${c.id}|${morph.key}>${key}`, morph.merged, v.merged);
-      if (parts.same.length) P(parts.same, { stroke: false, ...fill }, lay.fill);
-      if (parts.gained.length) fade(P(parts.gained, { stroke: false, ...fill }, lay.fill), 0, 1);
-      if (parts.lost.length) fade(P(parts.lost, { stroke: false, ...fill }, lay.fill), 1, 0);
+      const holes = builtGeom && !filling ? builtGeom.flat() : v.merged.map(poly => poly[0]); // even-odd: parks inside built land are veiled again
+      L.polygon([world, ...holes.map(r => r.map(p => [p[1], p[0]]))], { interactive: false, renderer: lay.fill.r, ...veil }).addTo(lay.fill.g);
+      if (builtGeom) { // a light wash marks the built-up land that is being counted
+        const wash = P(builtGeom, { stroke: false, fillColor: col, fillOpacity: dim ? 0.04 : 0.1 }, lay.fill);
+        if (morph) fade(wash, 0, 1);
+      }
+      if (filling && parts.lost.length) fade(P(parts.lost, veil, lay.fill), 0, 1);
+      if (filling && parts.gained.length) fade(P(parts.gained, veil, lay.fill), 1, 0);
     } else {
-      const shape = P(v.merged, { stroke: false, ...fill }, lay.fill), was = recolor && fillOf(other, false);
-      if (recolor) hue(shape, { fill: was ? was.fillColor : fill.fillColor, fillOpacity: was ? was.fillOpacity : 0 }, { fill: fill.fillColor, fillOpacity: fill.fillOpacity });
+      // on the plain canvas the whole extent stays faintly visible under the built-up shapes
+      if ((builtGeom || filling) && !state.street) P(v.merged, { stroke: false, ...(role === 'over' ? { fillColor: COLORS.over, fillOpacity: state.fill * 0.22 } : { fillColor: '#fff', fillOpacity: 0.42 }) }, lay.fill);
+      if (parts) {
+        if (parts.same.length) P(parts.same, { stroke: false, ...fill }, lay.fill);
+        if (parts.gained.length) fade(P(parts.gained, { stroke: false, ...fill }, lay.fill), 0, 1);
+        if (parts.lost.length) fade(P(parts.lost, { stroke: false, ...fill }, lay.fill), 1, 0);
+      } else {
+        const filled = P(shape, { stroke: false, ...fill }, lay.fill), was = recolor && fillOf(other, false);
+        if (recolor) hue(filled, { fill: was ? was.fillColor : fill.fillColor, fillOpacity: was ? was.fillOpacity : 0 }, { fill: fill.fillColor, fillOpacity: fill.fillOpacity });
+      }
     }
   }
   if (editing) {
@@ -841,14 +888,19 @@ function drawRole(role, recolor) {
     for (const g of groupsOf(v)) P(g.geom, { color: col, weight: 1, opacity: role === 'over' ? 0.6 : 0.32, fill: false }, lay.lines);
   }
   if (!v.merged.length) return;
-  if (morph) { // the old outline leaves as the new one arrives; then one clean redraw
+  if (reshaped) { // the old outline leaves as the new one arrives
     if (state.street) fade(P(morph.merged, { color: '#fff', weight: 6, opacity: 0.9, fill: false }, lay.lines), 1, 0);
     fade(P(morph.merged, { color: col, weight: 2.2, fill: false }, lay.lines), 1, 0);
-    settle[role] = setTimeout(() => { if (shapeWas[role] && shapeWas[role].key === key && !edit) { drawRole(role); relabel(); } }, 620);
   }
-  const casing = state.street ? P(v.merged, { color: '#fff', weight: 6, opacity: dim ? 0.4 : 0.9, fill: false }, lay.lines) : null;
-  const outline = P(v.merged, { color: col, weight: 2.2, opacity: dim ? 0.4 : 1, fill: false }, lay.lines);
-  if (morph) { fade(outline, 0, 1); if (casing) fade(casing, 0, 1); }
+  if (morph) settle[role] = setTimeout(() => { if (shapeWas[role] && shapeWas[role].key === key && !edit) { drawRole(role); relabel(); } }, 620); // then one clean redraw
+  const soft = !!builtGeom;
+  const casing = state.street ? P(v.merged, { color: '#fff', weight: soft ? 4 : 6, opacity: dim ? 0.4 : soft ? 0.75 : 0.9, fill: false }, lay.lines) : null;
+  const outline = P(v.merged, { color: col, weight: soft ? 1.4 : 2.2, opacity: dim ? 0.4 : soft ? 0.8 : 1, dashArray: soft ? '5 5' : null, fill: false }, lay.lines);
+  if (reshaped) { fade(outline, 0, 1); if (casing) fade(casing, 0, 1); }
+  if (builtGeom) {
+    const edge = P(builtGeom, { color: col, weight: 1.1, opacity: role === 'over' ? 0.85 : 0.55, fill: false }, lay.lines);
+    if (morph) fade(edge, 0, 1);
+  }
   if (recolor) for (const l of lines) hue(l, { stroke: COLORS[other] }, { stroke: col });
   if (dim) return;
 
@@ -857,7 +909,7 @@ function drawRole(role, recolor) {
       addLabel(role, lay.labels, hyph(g.name), '', [labelPt(g.key, g.geom)], { pri: g.area * (role === 'over' ? 2 : 1), rank: 1, km: Math.sqrt(g.area), fade: role === 'base' }, labelItems[role]);
     }
   } else if (role === 'over' || !state.street) { // the street map already names the base city
-    addLabel(role, lay.labels, `${esc(c.name)}<small>${fmtKm2(v.area)}</small>`, 'city', cityLabelPts(v), { rank: role === 'over' ? 4 : 3, avoidOver: role === 'base' }, labelItems[role]);
+    addLabel(role, lay.labels, `${esc(c.name)}<small>${fmtKm2(statOf(v))}${state.stat === 'built' ? ' built' : ''}</small>`, 'city', cityLabelPts(v), { rank: role === 'over' ? 4 : 3, avoidOver: role === 'base' }, labelItems[role]);
   }
 }
 
@@ -1966,5 +2018,5 @@ mapA.on('moveend', () => {
 });
 for (const c of state.commutes) if (done(c) && !c.route) routeCommute(c);
 if (!state.hinted && !edit) toast(`Drag ${V.over.c.name} to move it across ${V.base.c.name}`, 30000);
-window.cityOverlay = { mapA, mapB, mapT, state, V }; // handy in the console
+window.cityOverlay = { mapA, mapB, mapT, state, V, city, builtShape, builtParts }; // handy in the console
 })();
