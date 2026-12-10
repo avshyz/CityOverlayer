@@ -284,7 +284,7 @@ for (const [id, meta] of Object.entries(CITIES)) {
 // ---------- state ----------
 const saved = loadState();
 const state = Object.assign({
-  base: 'berlin', over: 'telaviv', detail: 'outline', street: false,
+  base: 'berlin', over: 'telaviv', detail: 'outline', street: true,
   sel: {}, fill: 0.3, style: 'osm', rings: false, lock: false,
   anchor: null, commutes: [], pins: [], hinted: false, stat: 'area', cam: null,
 }, saved);
@@ -578,6 +578,74 @@ function bothBounds() {
   return L.latLngBounds([[a[1], a[0]], [a[3], a[2]]]).extend(bToA([b[1], b[0]])).extend(bToA([b[3], b[2]]));
 }
 function fitAll(animate = true) { fitTo(bothBounds(), animate); }
+
+// Panning stops before the selected areas (both cities, or the whole city being picked from) leave the
+// screen: some part of them must stay KEEP px inside the visible area, clear of the panel. A zoom
+// aimed away from them, or a flick, eases back just far enough.
+const KEEP = 80;
+function keepShapes() {
+  const out = [];
+  for (const role of ['base', 'over']) {
+    const v = V[role];
+    if (!v) continue;
+    for (const g of edit === role ? v.c.units.map(u => u.geom) : [v.merged]) if (g.length) out.push({ g, over: role === 'over' });
+  }
+  return out;
+}
+// Freezes the current view and returns a test: with the content moved by o px, is any shape in view?
+function viewFrame() {
+  const z = mapA.getZoom(), origin = mapA.containerPointToLayerPoint([0, 0]).add(mapA.getPixelOrigin());
+  const size = mapA.getSize(), pad = viewPadding(), shapes = keepShapes();
+  const l = pad.paddingTopLeft[0] + KEEP, t = pad.paddingTopLeft[1] + KEEP, r = size.x - pad.paddingBottomRight[0] - KEEP, b = size.y - pad.paddingBottomRight[1] - KEEP;
+  const at = (x, y, o) => mapA.unproject(origin.add(L.point(x - o.x, y - o.y)), z);
+  return o => {
+    if (r <= l || b <= t || !shapes.length) return true; // window too small to judge
+    const pts = [at(l, t, o), at(r, t, o), at(r, b, o), at(l, b, o), at((l + r) / 2, (t + b) / 2, o)];
+    return shapes.some(({ g, over }) => {
+      const q = over ? pts.map(p => aToB(p)) : pts, xs = q.map(p => p.lng), ys = q.map(p => p.lat);
+      const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+      if (q.some(p => inGeom([p.lng, p.lat], g))) return true;
+      for (const poly of g) for (const ring of poly) for (const p of ring) if (inBox(p, box)) return true;
+      return false;
+    });
+  };
+}
+let dragOk = null, lastOk = null;
+mapA.on('dragstart', () => {
+  const ok = viewFrame();
+  dragOk = ok(L.point(0, 0)) ? ok : null; // already out of view: let the drag bring it back
+  lastOk = L.point(0, 0);
+});
+mapA.on('dragend', () => { dragOk = null; });
+mapA.dragging._draggable.on('predrag', function () {
+  if (!dragOk) return;
+  const o = this._newPos.subtract(this._startPos);
+  let best;
+  if (dragOk(o)) best = o;
+  else if (dragOk(L.point(o.x, lastOk.y))) best = L.point(o.x, lastOk.y); // slide along the edge
+  else if (dragOk(L.point(lastOk.x, o.y))) best = L.point(lastOk.x, o.y);
+  else {
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2; if (dragOk(lastOk.add(o.subtract(lastOk).multiplyBy(m)))) lo = m; else hi = m; }
+    best = lastOk.add(o.subtract(lastOk).multiplyBy(lo)).round();
+  }
+  lastOk = best;
+  this._newPos = this._startPos.add(best);
+});
+mapA.on('moveend', () => {
+  if (gliding || dragOk || !ready || !V.base || grab) return;
+  const ok = viewFrame();
+  if (ok(L.point(0, 0))) return;
+  // ease back towards the base city's centre, only as far as needed
+  const v = V.base, c = v.merged.length ? labelPt(v.c.id + '|keep|' + v.eff.map(e => e.key).join(','), v.merged) : [(v.bbox[0] + v.bbox[2]) / 2, (v.bbox[1] + v.bbox[3]) / 2];
+  const pad = viewPadding(), size = mapA.getSize();
+  const mid = L.point((pad.paddingTopLeft[0] + size.x - pad.paddingBottomRight[0]) / 2, (pad.paddingTopLeft[1] + size.y - pad.paddingBottomRight[1]) / 2);
+  const full = mid.subtract(mapA.latLngToContainerPoint([c[1], c[0]]));
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 9; i++) { const m = (lo + hi) / 2; if (ok(full.multiplyBy(m))) hi = m; else lo = m; }
+  const need = full.multiplyBy(Math.min(1, hi + 0.02));
+  glideTo(mapA.containerPointToLatLng(mapA.getSize().divideBy(2).subtract(need)), mapA.getZoom(), 380);
+});
 
 // Overlay: slide it to a new placement (target is an { a, b } anchor pair) and refit the view as it goes.
 let drift = 0;

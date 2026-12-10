@@ -8,7 +8,9 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="style.css">
+<!-- GitHub Pages lets browsers cache files for 10 minutes. Bump ?v= on style.css and app.js with every
+     change, so a fresh page never runs with a stylesheet or script cached from before. -->
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <main id="stage">
@@ -94,6 +96,6 @@
 <script src="data/haifa.js"></script>
 <script src="data/ashdod.js"></script>
 <script src="data/weimar.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>
