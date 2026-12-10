@@ -300,7 +300,9 @@ state.commutes = (state.commutes || []).filter(c => city[c.city]);
 state.pins = (state.pins || []).filter(p => city[p.city]);
 if (!state.anchor) resetAnchor();
 
-let edit = state.edit === 'base' || state.edit === 'over' ? state.edit : null; // role whose areas are being picked
+delete state.edit; // older versions stored the open picker; it now always starts closed
+let edit = null;      // role whose areas are being picked
+let pickerWas = null; // what the picker started from: { cid, sel, cam }
 let pick = null;   // { id, place } commute end or pin being placed on the map
 let ready = false;
 const V = {};      // per role: { c, sel, eff, merged, area, bbox }
@@ -312,9 +314,16 @@ const stage = $('#stage');
 function loadState() {
   try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; }
 }
+// While areas are being picked, what is stored is the selection (and view) from before the picker
+// opened: only Done keeps the new one, so a refresh in the middle goes back to it.
 function save() {
-  state.edit = edit;
-  try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { /* storage unavailable */ }
+  const out = { ...state };
+  if (edit && pickerWas) {
+    out.sel = { ...state.sel };
+    if (pickerWas.sel) out.sel[pickerWas.cid] = pickerWas.sel; else delete out.sel[pickerWas.cid];
+    out.cam = pickerWas.cam;
+  }
+  try { localStorage.setItem(STORE, JSON.stringify(out)); } catch (e) { /* storage unavailable */ }
 }
 function resetAnchor() {
   const a = city[state.base].center, b = city[state.over].center;
@@ -1068,7 +1077,9 @@ $('#cities').addEventListener('click', e => {
     update();
     fitAll();
   } else if (act === 'edit') {
-    edit = t.closest('.city').dataset.role;
+    const role = t.closest('.city').dataset.role, cid = state[role];
+    pickerWas = { cid, sel: state.sel[cid] ? JSON.parse(JSON.stringify(state.sel[cid])) : null, cam: state.cam };
+    edit = role;
     setPick(null);
     fitCity(edit);
   }
@@ -1100,7 +1111,7 @@ function renderPicker() {
     $('#picker').className = 'drawer open ' + edit;
     $('#picker').innerHTML = `
       <div class="picker-head">
-        <button class="icon-btn" data-act="done" aria-label="Back">${ICON.back}</button>
+        <button class="icon-btn" data-act="cancel" aria-label="Back without keeping changes" data-tip="Back without keeping changes">${ICON.back}</button>
         <div><h2><span class="role-ic" role="img" aria-label="${ROLE_NAME[edit]}" data-tip="${ROLE_TIP[edit]}">${ICON[edit]}</span>What counts as ${c.name}</h2><p>Tick areas here or click them on the map.</p></div>
       </div>
       <div class="picker-tools">
@@ -1125,7 +1136,12 @@ function fitCity(role, animate = true) {
   const b = V[role].c.bbox, conv = ll => (role === 'over' ? bToA(ll) : L.latLng(ll));
   fitTo(L.latLngBounds(conv([b[1], b[0]]), conv([b[3], b[2]])), animate);
 }
-function closePicker() {
+// Done keeps the picked areas; Back and Esc put back the selection the picker started from.
+function closePicker(keep) {
+  if (!keep && pickerWas) {
+    if (pickerWas.sel) state.sel[pickerWas.cid] = pickerWas.sel; else delete state.sel[pickerWas.cid];
+  }
+  pickerWas = null;
   edit = null;
   pickerKey = null;
   update();
@@ -1144,7 +1160,7 @@ $('#picker').addEventListener('change', e => {
 $('#picker').addEventListener('click', e => {
   const t = e.target.closest('button[data-act]');
   if (!t) return;
-  if (t.dataset.act === 'done') { closePicker(); return; }
+  if (t.dataset.act === 'done' || t.dataset.act === 'cancel') { closePicker(t.dataset.act === 'done'); return; }
   setCustom(V[edit].c.id, t.dataset.act === 'all' ? V[edit].c.units.map(u => u.id) : []);
   update();
 });
@@ -1772,7 +1788,7 @@ document.addEventListener('keydown', e => {
   if (!$('#add-menu').hidden || !$('#opts-pop').hidden) togglePop(null);
   else if (pick) setPick(null);
   else if (draft) cancelEditor();
-  else if (edit) closePicker();
+  else if (edit) closePicker(false);
 });
 if (!$('#zlock')) { // a cached copy of the page from before the lock button existed
   const b = document.createElement('button');
@@ -1817,8 +1833,7 @@ syncSlaves();
 update();
 // The map comes back where it was left, as long as the base city is the same one.
 const cam = state.cam;
-if (edit) fitCity(edit, false);
-else if (cam && cam.base === state.base && isFinite(cam.lat) && isFinite(cam.lng) && isFinite(cam.zoom)) {
+if (cam && cam.base === state.base && isFinite(cam.lat) && isFinite(cam.lng) && isFinite(cam.zoom)) {
   mapA.setView([cam.lat, cam.lng], state.street ? Math.round(cam.zoom) : cam.zoom, { animate: false });
 } else fitAll(false);
 renderPlaces(); // the line-up control reads positions, which the fit just changed
