@@ -494,6 +494,9 @@ const SPRING = (() => { // a damped spring sampled into a CSS linear() easing; a
   return window.CSS && CSS.supports('transition-timing-function', css) ? css : 'cubic-bezier(0.34, 1.3, 0.64, 1)';
 })();
 document.documentElement.style.setProperty('--spring', SPRING);
+// Panel feedback (squares, numbers, labels) is clicked often, so it stays under 300ms on a strong
+// ease-out: fast to respond, gentle to land.
+const SNAP = 'cubic-bezier(0.23, 1, 0.32, 1)';
 function play(el, frames, ms = SPRING_MS, easing = SPRING) {
   return REDUCED || !el.animate ? null : el.animate(frames, { duration: ms, easing });
 }
@@ -520,17 +523,20 @@ function grow(el, h0) { // spring a container from its old height to its new one
 
 // A number counts from its last value to the new one. key identifies the number across re-renders.
 const lastNum = new Map();
+const shownNum = new Map(); // the value on screen right now, so an interrupted count carries on from it
 function tweenNum(el, key, to, fmt) {
-  const from = lastNum.get(key);
+  const from = shownNum.has(key) ? shownNum.get(key) : lastNum.get(key);
   lastNum.set(key, to);
+  shownNum.delete(key);
   if (from == null || fmt(from) === fmt(to) || REDUCED || document.hidden) return;
   const t0 = performance.now();
   el.textContent = fmt(from);
+  shownNum.set(key, from);
   const step = now => {
-    if (!el.isConnected) return; // a newer render replaced it
-    const t = Math.min(1, (now - t0) / 520), k = 1 - Math.pow(1 - t, 3);
-    el.textContent = fmt(from + (to - from) * k);
-    if (t < 1) requestAnimationFrame(step);
+    if (!el.isConnected) return; // a newer render replaced it and took over from shownNum
+    const t = Math.min(1, (now - t0) / 280), k = 1 - Math.pow(1 - t, 4), v = from + (to - from) * k;
+    el.textContent = fmt(v);
+    if (t < 1) { shownNum.set(key, v); requestAnimationFrame(step); } else shownNum.delete(key);
   };
   requestAnimationFrame(step);
 }
@@ -554,9 +560,9 @@ function swapText(el, key, text = el.textContent) {
   ghost.textContent = was;
   Object.assign(ghost.style, { position: 'absolute', left: r.left - pr.left + 'px', top: r.top - pr.top + 'px', margin: 0, pointerEvents: 'none' });
   el.offsetParent.appendChild(ghost);
-  play(ghost, [{ opacity: 1 }, { opacity: 0 }], 160, 'ease-out');
-  setTimeout(() => ghost.remove(), 170);
-  play(el, [{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1 }], 400, 'ease-in-out');
+  play(ghost, [{ opacity: 1 }, { opacity: 0 }], 100, 'ease-out');
+  setTimeout(() => ghost.remove(), 110);
+  play(el, [{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }], 220, SNAP);
 }
 // Extent slider: items the new city adds grow in, items it drops shrink away.
 const lastCount = new Map();
@@ -1044,6 +1050,11 @@ function renderCities() {
     eq = `<b class="${bigRole}" data-flip="eq-${bigRole}">${big.c.name}</b> ${r < 1.05 ? '≈' : `= <strong><span class="num">${fmtRatio(r)}</span>×</strong>`} <b class="${smallRole}" data-flip="eq-${smallRole}">${small.c.name}</b>`;
   }
   setSeg($('#stat-seg'), btn => btn.dataset.stat === state.stat);
+  const sqNow = {}; // squares caught mid-animation by this re-render
+  for (const k of ['base', 'over']) {
+    const old = $(`#cities .glyph i.${k}`);
+    if (old && old.getAnimations().length) { const cs = getComputedStyle(old); sqNow[k] = { transform: cs.transform, backgroundColor: cs.backgroundColor, zIndex: cs.zIndex }; }
+  }
   const panel = $('#panel'), h0 = $('#cities').dataset.seen ? panel.offsetHeight : 0; // no growing-in on first load
   // the two names are keyed by role, so when the larger city changes they trade places
   flip($('#cities'), () => swapHtml($('#cities'), `<div class="hero">${glyph}<div class="eq">${eq}</div></div>
@@ -1064,7 +1075,7 @@ function renderCities() {
     if (lastStat && lastStat !== state.stat) {
       play(word, on
         ? [{ width: '0px', opacity: 0, easing: ease }, { width: w, opacity: 0, offset: 0.55 }, { width: w, opacity: 1 }]
-        : [{ width: w, opacity: 1 }, { width: w, opacity: 0, offset: 0.4, easing: ease }, { width: '0px', opacity: 0 }], 460, 'linear');
+        : [{ width: w, opacity: 1 }, { width: w, opacity: 0, offset: 0.4, easing: ease }, { width: '0px', opacity: 0 }], 300, 'linear');
     }
     segItems(seg, 'preset-' + role);
   }
@@ -1073,10 +1084,10 @@ function renderCities() {
 
   lastStat = state.stat;
 
-  // each square eases from its last size and opacity to the new one, on its own
+  // each square eases from where it is (mid-change if clicked again quickly) to its new size and opacity
   for (const k of ['base', 'over']) {
-    const sq = $(`#cities .glyph i.${k}`);
-    if (sq && lastHero && lastHero[k] && cssText(lastHero[k]) !== cssText(squares[k])) play(sq, [lastHero[k], squares[k]], 700, 'cubic-bezier(0.4, 0, 0.2, 1)');
+    const sq = $(`#cities .glyph i.${k}`), from = sqNow[k] || (lastHero && lastHero[k]);
+    if (sq && from && squares && cssText(from) !== cssText(squares[k])) play(sq, [from, squares[k]], 240, SNAP);
   }
   lastHero = squares;
 }
@@ -1503,7 +1514,10 @@ sug.box.addEventListener('click', e => {
   if (b && sug.pick) sug.pick(+b.dataset.i);
 });
 window.addEventListener('resize', closeSug);
-const searchBox = cid => { const b = city[cid].bbox, pad = 0.15; return [b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad]; };
+const searchBox = cid => city[cid].bbox;
+// Search only finds places inside the city at its widest (every area it has, whichever extent is
+// chosen), so a street name that also exists in a neighbouring town is not offered.
+const inCity = (cid, r) => city[cid].units.some(u => inBox([r.lng, r.lat], u.bbox) && inGeom([r.lng, r.lat], u.geom));
 
 // Suggestions while typing come from Photon, which is built for that. Nominatim's usage policy
 // rules out as-you-type queries, so it only runs on Enter when Photon has nothing.
@@ -1517,14 +1531,16 @@ async function suggestPlaces(x, kind, q, input) {
   if (suggest.ctl) suggest.ctl.abort();
   suggest.ctl = new AbortController();
   try {
-    const url = `https://photon.komoot.io/api/?limit=6&lang=en&bbox=${searchBox(x.city).join(',')}&q=${encodeURIComponent(q)}`;
+    const url = `https://photon.komoot.io/api/?limit=20&lang=en&bbox=${searchBox(x.city).join(',')}&q=${encodeURIComponent(q)}`;
     const j = await (await fetch(url, { signal: suggest.ctl.signal })).json();
     const seen = new Set(), res = [];
     for (const f of j.features || []) {
       const label = photonLabel(f.properties);
       if (!label || seen.has(label)) continue;
       seen.add(label);
-      res.push({ lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], label });
+      const r = { lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], label };
+      if (inCity(x.city, r)) res.push(r);
+      if (res.length === 6) break;
     }
     if (document.activeElement !== input) return; // the field was left while the answer was on its way
     if (res.length) showResults(x, kind, input, res);
@@ -1537,11 +1553,11 @@ async function searchPlace(x, kind, q, input) {
   sugNote(input, 'Searching…');
   try {
     const b = searchBox(x.city);
-    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=en&bounded=1'
+    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=15&accept-language=en&bounded=1'
       + `&viewbox=${b[0]},${b[3]},${b[2]},${b[1]}&q=${encodeURIComponent(q)}`;
-    const res = await (await fetch(url)).json();
-    if (!res.length) { sugNote(input, `Nothing found around ${city[x.city].name}.`); return; }
-    showResults(x, kind, input, res.map(r => ({ lat: +r.lat, lng: +r.lon, label: shortName(r.display_name) })));
+    const res = (await (await fetch(url)).json()).map(r => ({ lat: +r.lat, lng: +r.lon, label: shortName(r.display_name) })).filter(r => inCity(x.city, r)).slice(0, 6);
+    if (!res.length) { sugNote(input, `Nothing found in ${city[x.city].name}.`); return; }
+    showResults(x, kind, input, res);
   } catch (e) {
     sugNote(input, 'Search failed. Pick the point on the map instead.');
   }

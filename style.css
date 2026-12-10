@@ -70,7 +70,7 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
   border-radius: 7px;
   background: #fff;
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.16), 0 0 0 0.5px rgba(16, 24, 40, 0.06);
-  transition: transform 0.45s var(--spring), width 0.45s var(--spring), opacity 0.15s;
+  transition: transform 0.28s var(--spring), width 0.28s var(--spring), opacity 0.15s;
   pointer-events: none;
 }
 .seg button {
@@ -322,6 +322,8 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 /* the answer first, as an equation; the toggle picks which statistic is compared */
 .hero { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 6px 0 12px; }
 .eq { flex: 1; min-width: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* room inside the clip for the names' overshoot when they trade places; the text itself does not move */
+.eq { padding: 4px 14px; margin: -4px -14px; }
 .eq strong { display: inline-block; margin: 0 1px; font-size: 26px; font-weight: 740; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .eq b { display: inline-block; font-weight: 680; }
 .eq b.base { color: var(--a-ink); }
