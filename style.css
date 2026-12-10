@@ -112,9 +112,11 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 
 #credit { right: var(--gap); bottom: 8px; font-size: 10.5px; color: var(--ink-2); padding: 1px 6px; border-radius: 5px; background: rgba(255, 255, 255, 0.72); }
 
+/* centred on the screen like the toolbar; on narrower windows it moves right to clear the left column
+   (215px is about half the longest message) */
 #toast {
   bottom: 44px;
-  left: calc(var(--panel-w) + var(--gap) + (100% - var(--panel-w) - var(--gap)) / 2);
+  left: max(50%, calc(var(--panel-w) + 2 * var(--gap) + 215px));
   transform: translateX(-50%);
   padding: 8px 14px;
   border-radius: 999px;
@@ -452,7 +454,7 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
   z-index: 40;
   display: grid;
   place-items: center;
-  padding: 16px 16px 16px calc(var(--panel-w) + 2 * var(--gap));
+  padding: 16px; /* centred on the screen; the scrim covers the panel too */
 }
 #modal-layer.leaving { pointer-events: none; }
 #scrim { position: absolute; inset: 0; background: rgba(20, 23, 28, 0.26); }
