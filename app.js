@@ -298,6 +298,45 @@ if (!city[state.over] || state.over === state.base) state.over = state.base === 
 if (!TILES[state.style]) state.style = 'osm';
 state.commutes = (state.commutes || []).filter(c => city[c.city]);
 state.pins = (state.pins || []).filter(p => city[p.city]);
+
+// ---------- shareable links ----------
+// The address carries what makes a comparison: both cities, how much of each counts, and the
+// statistic compared. Opening such a link shows that comparison; everything else (commutes, pins,
+// view options) stays with each browser. For example:
+//   ?base=berlin&base_extent=ring&overlay=telaviv&overlay_extent=inner&stat=built
+// A custom pick lists its areas: base_extent=custom&base_areas=b0101.b0102i
+const LINK_ROLES = [['base', 'base'], ['over', 'overlay']];
+{
+  const link = new URLSearchParams(location.search), b = link.get('base'), o = link.get('overlay');
+  if (city[b] || city[o]) {
+    const nb = city[b] ? b : state.base;
+    let no = city[o] && o !== nb ? o : nb === state.over ? state.base : state.over;
+    if (no === nb) no = nb === 'telaviv' ? 'berlin' : 'telaviv';
+    if (nb !== state.base || no !== state.over) state.anchor = null; // the saved overlay position belongs to the saved pair
+    state.base = nb;
+    state.over = no;
+    state.sel = { ...state.sel };
+    for (const [role, key] of LINK_ROLES) {
+      const cid = state[role], ext = link.get(key + '_extent');
+      if (ext === 'custom') state.sel[cid] = { preset: 'custom', ids: (link.get(key + '_areas') || '').split(/[.,]/).filter(id => city[cid].byId.has(id)) };
+      else if (ext && city[cid].presets.some(x => x.id === ext)) state.sel[cid] = { preset: ext };
+    }
+    state.stat = link.get('stat') === 'built' ? 'built' : 'area'; // a link without stat compares area
+  }
+}
+function writeLink(s) {
+  const p = new URLSearchParams();
+  for (const [role, key] of LINK_ROLES) {
+    const cid = s[role], sel = s.sel[cid];
+    const ext = sel && (sel.preset === 'custom' || city[cid].presets.some(x => x.id === sel.preset)) ? sel.preset : CITIES[cid].presets[0].id;
+    p.set(key, cid);
+    p.set(key + '_extent', ext);
+    if (ext === 'custom') p.set(key + '_areas', (sel.ids || []).join('.'));
+  }
+  if (s.stat === 'built') p.set('stat', 'built');
+  const q = '?' + p.toString();
+  if (location.search !== q) try { history.replaceState(history.state, '', location.pathname + q + location.hash); } catch (e) { /* sandboxed frame */ }
+}
 if (!state.anchor) resetAnchor();
 
 delete state.edit; // older versions stored the open picker; it now always starts closed
@@ -324,6 +363,7 @@ function save() {
     out.cam = pickerWas.cam;
   }
   try { localStorage.setItem(STORE, JSON.stringify(out)); } catch (e) { /* storage unavailable */ }
+  writeLink(out); // the address follows what is kept, so a picker left open is not shared either
 }
 function resetAnchor() {
   const a = city[state.base].center, b = city[state.over].center;
