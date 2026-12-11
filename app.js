@@ -47,6 +47,8 @@ const ICON = {
   // a compass needle; the north half is filled
   north: '<svg viewBox="0 0 24 24"><path d="M12 2.5 16 12H8z" fill="currentColor"/><path d="M12 21.5 8 12h8z"/></svg>',
   route: '<svg viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>',
+  // a circle with its radius drawn out from the middle: distance rings around a pin
+  rings: '<svg viewBox="0 0 24 24"><path d="M20.34 17.52a10 10 0 1 0-2.82 2.82"/><circle cx="19" cy="19" r="2"/><path d="m13.41 13.41 4.18 4.18"/><circle cx="12" cy="12" r="2"/></svg>',
 };
 const PIN_ICONS = {
   pin: ICON.pin,
@@ -329,7 +331,7 @@ for (const [id, meta] of Object.entries(CITIES)) {
 const saved = loadState();
 const state = Object.assign({
   base: 'berlin', over: 'telaviv', detail: 'outline', street: true,
-  sel: {}, fill: 0.3, style: 'osm', rings: false, lock: false,
+  sel: {}, fill: 0.3, style: 'osm', rings: false, ringPin: null, lock: false,
   anchor: null, rot: 0, commutes: [], pins: [], hinted: false, snap: true, snapSound: true, noSnap: [], stat: 'area', cam: null,
 }, saved);
 if (!Number.isFinite(state.rot)) state.rot = 0;
@@ -1092,19 +1094,44 @@ function updateTiles() {
   $('#credit').textContent = state.street ? t.credit : 'Boundaries © OpenStreetMap contributors, Geoportal Berlin, Stadt Wien';
 }
 
-// Rings that fit the current zoom, labelled straight up from the centre so the labels never pile up.
+// Rings that fit the current zoom, labelled straight up from the centre so the labels never pile up:
+// around the overlay's centre (a map option) and around the one pin picked in the list.
+const ringPin = () => {
+  const p = state.ringPin && pinById(state.ringPin);
+  return p && p.lat != null && roleOf(p.city) ? p : null;
+};
 function drawRings() {
   ringsG.clearLayers();
-  if (!state.rings || !ready) return;
-  const a = state.anchor.a, ky = kmPerDeg(a.lat)[1];
-  const pxPerKm = 1000 * 256 * Math.pow(2, mapA.getZoom()) / (EARTH * Math.cos(rad(a.lat)));
+  if (!ready) return;
+  const p = ringPin(), role = p && roleOf(p.city);
+  // a pin snapped to the other city sits on the overlay's centre: its own rings stand for both
+  const onAnchor = p && sameSpot(p, role === 'base' ? state.anchor.a : state.anchor.b);
+  if (state.rings && !onAnchor) {
+    const a = state.anchor.a;
+    ringLabel([a.lat, a.lng], 'cross', '+');
+    ringsAround(a, 1, { color: '#4a5360', opacity: 0.4 }, 'ring');
+  }
+  if (!p) return;
+  if (role === 'base') ringsAround(p, 1, { color: ROUTE.base, opacity: 0.6 }, 'ring base');
+  else {
+    // The overlay is drawn true to scale, so its kilometre is drawn here at the length it has on screen
+    // there: the base map's metres at this latitude differ from the overlay's at the pin's.
+    const c = bToA(p), k = Math.cos(rad(c.lat)) / Math.cos(rad(p.lat)) * stretch(state.base) / stretch(state.over);
+    ringsAround(c, k, { color: ROUTE.over, opacity: 0.6 }, 'ring over');
+  }
+}
+function ringLabel(ll, cls, s) {
+  L.marker(ll, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'lbl ' + cls, html: `<span>${s}</span>`, iconSize: [0, 0] }) }).addTo(ringsG);
+}
+// c: the centre on the base map; k: base-map metres per true metre there (1 in the base city itself)
+function ringsAround(c, k, style, cls) {
+  const ky = kmPerDeg(c.lat)[1];
+  const pxPerKm = k * 1000 * 256 * Math.pow(2, mapA.getZoom()) / (EARTH * Math.cos(rad(c.lat)));
   const size = mapA.getSize(), max = Math.max(size.x, size.y) * 0.42;
-  const text = (ll, cls, s) => L.marker(ll, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'lbl ' + cls, html: `<span>${s}</span>`, iconSize: [0, 0] }) }).addTo(ringsG);
-  text([a.lat, a.lng], 'cross', '+');
   for (const km of [1, 2, 5, 10, 20, 30, 50]) {
     if (km * pxPerKm < 56 || km * pxPerKm > max) continue;
-    L.circle([a.lat, a.lng], { radius: km * 1000, renderer: LT.lines.r, color: '#4a5360', weight: 1, opacity: 0.4, dashArray: '3 5', fill: false, interactive: false }).addTo(ringsG);
-    text([a.lat + km / ky, a.lng], 'ring', km + ' km');
+    L.circle([c.lat, c.lng], { radius: km * k * 1000, renderer: LT.lines.r, weight: 1, dashArray: '3 5', fill: false, interactive: false, ...style }).addTo(ringsG);
+    ringLabel([c.lat + km * k / ky, c.lng], cls, km + ' km');
   }
 }
 
@@ -1705,11 +1732,28 @@ function summary(c) {
 
 // The list holds what belongs to the two cities on screen. Items saved for other cities stay
 // stored and come back when that city is shown again.
+// A pin's row has a button on its left, shown on hover, for distance rings around it. One pin at a
+// time has them; a commute's row keeps the space empty so the badges line up.
 function rowHtml(x) {
   const pin = !!x.icon;
-  return `<button class="item-row ${roleOf(x.city)}" data-flip="${x.id}" data-id="${x.id}">
-      <span class="badge">${pin ? PIN_ICONS[x.icon] || PIN_ICONS.pin : ICON.route}</span>
-      <span class="item-main"><b>${esc(titleOf(x))}</b><small>${city[x.city].name}${pin ? (x.name && x.label ? ', ' + esc(first(x.label)) : '') : x.route ? ' · ' + esc(routeText(x)) : ''}</small></span></button>`;
+  return `<div class="item-row ${roleOf(x.city)}" data-flip="${x.id}">
+      ${pin ? `<button class="ring-btn" data-ring="${x.id}" aria-label="Distance rings around ${esc(pinTitle(x))}">${ICON.rings}</button>` : '<span class="ring-slot"></span>'}
+      <button class="item-open" data-id="${x.id}"><span class="badge">${pin ? PIN_ICONS[x.icon] || PIN_ICONS.pin : ICON.route}</span>
+      <span class="item-main"><b>${esc(titleOf(x))}</b><small>${city[x.city].name}${pin ? (x.name && x.label ? ', ' + esc(first(x.label)) : '') : x.route ? ' · ' + esc(routeText(x)) : ''}</small></span></button></div>`;
+}
+function syncRingButtons() {
+  for (const b of document.querySelectorAll('#items button.ring-btn')) {
+    const on = b.dataset.ring === state.ringPin;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on);
+    b.dataset.tip = on ? 'Hide distance rings' : 'Show distance rings';
+  }
+}
+function toggleRings(id) {
+  state.ringPin = state.ringPin === id ? null : id; // picking one pin drops the rings of any other
+  syncRingButtons();
+  drawRings();
+  save();
 }
 function renderPlaces() {
   const order = x => (roleOf(x.city) === 'base' ? 0 : 1); // same order as the city cards
@@ -1721,6 +1765,7 @@ function renderPlaces() {
   $('#places-count').textContent = rows.length;
   flip($('#items'), () => {
     $('#items').innerHTML = rows.map(rowHtml).join('');
+    syncRingButtons();
   });
   const a = state.commutes.find(c => c.city === state.base && done(c)), b = state.commutes.find(c => c.city === state.over && done(c));
   swapHtml($('#align'), a && b
@@ -2074,6 +2119,11 @@ document.addEventListener('pointerdown', () => { tooltip.hidden = true; }, true)
 $('#places').addEventListener('click', e => {
   const t = e.target.closest('button');
   if (!t) return;
+  if (t.dataset.ring) {
+    toggleRings(t.dataset.ring);
+    if (t.matches(':hover, :focus-visible')) showTip(t); // the tip now says what a second click does
+    return;
+  }
   if (t.dataset.id) { openEditor(itemById(t.dataset.id), false); return; }
   if (!t.dataset.end) return;
   // line both commutes up at their starts or ends
@@ -2091,6 +2141,7 @@ $('#modal').addEventListener('click', e => {
   else if (act === 'del') {
     state.pins = state.pins.filter(p => p.id !== x.id);
     state.commutes = state.commutes.filter(c => c.id !== x.id);
+    if (state.ringPin === x.id) state.ringPin = null;
     cancelEditor();
   } else if (act === 'city') {
     if (x.city === t.dataset.city) return;
