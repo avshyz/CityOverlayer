@@ -13,6 +13,7 @@ RAW_DIR must hold:
   weimar.json            OSM admin boundary of Weimar
   greifswald.json        OSM admin boundary of Greifswald
   rehovot.json           OSM admin boundary of Rehovot (tools/fetch_il.py)
+  eshhar.json            OSM place area of Eshhar, a village in Misgav with no boundary of its own (tools/fetch_boundary.py)
   whistler.json          OSM admin boundary of the Resort Municipality of Whistler (tools/fetch_boundary.py)
   van_all.json           Vancouver's 22 local areas and its neighbouring municipalities (tools/fetch_vancouver.py)
   jer_all.json           Jerusalem's neighbourhoods fitted to its municipal boundary (tools/fetch_jerusalem.py)
@@ -271,6 +272,11 @@ if want("greifswald"):
 if want("rehovot"):
     rehovot = build([{"id": "r1", "name": "Rehovot", "group": "Rehovot", "polys": polys_of(f["geometry"])} for f in load("rehovot.json")])
     write("rehovot", {"units": rehovot})
+
+# Eshhar, a community village in the Misgav Regional Council: OSM maps the village itself, not a municipality
+if want("eshhar"):
+    eshhar = build([{"id": "e1", "name": "Eshhar", "group": "Eshhar", "polys": polys_of(f["geometry"])} for f in load("eshhar.json")])
+    write("eshhar", {"units": eshhar})
 
 # Whistler, the Resort Municipality of Whistler in the Coast Mountains (inland)
 if want("whistler"):

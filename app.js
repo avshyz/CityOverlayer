@@ -117,6 +117,10 @@ const CITIES = {
     name: 'Rehovot', code: 'REH', country: 'Israel', center: [31.8946, 34.8093],
     presets: [{ id: 'all', label: 'All of Rehovot', test: () => true }],
   },
+  eshhar: {
+    name: 'Eshhar', code: 'ESR', country: 'Israel', center: [32.8851, 35.3002],
+    presets: [{ id: 'all', label: 'All of Eshhar', test: () => true }],
+  },
   vancouver: {
     name: 'Vancouver', code: 'YVR', country: 'Canada', center: [49.2827, -123.1207],
     presets: [
