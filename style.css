@@ -196,6 +196,9 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
   background: #fff;
 }
 .lbl.ring span { padding: 1px 7px; color: var(--ink-2); font-weight: 600; font-size: 10.5px; box-shadow: 0 0 0 1px rgba(16, 24, 40, 0.1); }
+/* rings around a pin, in its city's colour */
+.lbl.ring.base span { color: #1e3a8a; box-shadow: 0 0 0 1px rgba(30, 58, 138, 0.28); }
+.lbl.ring.over span { color: #9a3412; box-shadow: 0 0 0 1px rgba(154, 52, 18, 0.28); }
 .lbl.chip span { padding: 4px 10px; border-radius: 11px; line-height: 1.3; font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.2), 0 3px 8px rgba(16, 24, 40, 0.18); }
 .lbl.chip span b { font-weight: 750; }
 .lbl.pinm span {
@@ -376,9 +379,11 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 #places.collapsed #places-body { display: none; }
 #places-head { display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; padding: 0 8px; border: 0; border-radius: 10px; background: none; text-align: left; }
 #places-head:focus-visible { outline-offset: -2px; }
-#places-head h2 { margin: 0; font-size: 14px; font-weight: 650; white-space: nowrap; }
-#places-head svg { margin-left: auto; color: var(--ink-3); transition: transform 0.4s var(--spring); }
-#places:not(.collapsed) #places-head svg { transform: rotate(180deg); }
+#places-head h2 { min-width: 0; margin: 0; font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#places-head svg, #places-count { flex: none; }
+#places-head .head-ic { margin: 0 9px 0 7px; color: var(--ink-2); } /* centred over the badges below, the title in line with theirs */
+#places-head .chev { margin-left: auto; color: var(--ink-3); transition: transform 0.4s var(--spring); }
+#places:not(.collapsed) #places-head .chev { transform: rotate(180deg); }
 #places-count { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--soft); color: var(--ink-2); font-size: 12px; font-weight: 600; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
 /* the area picker slides in over the whole column */
 .drawer {
@@ -578,8 +583,8 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 #add-menu .badge { background: var(--ink); }
 
 .badge { width: 30px; height: 30px; display: grid; place-items: center; flex: none; border-radius: 9px; background: var(--ink-3); color: #fff; }
-.base > .badge, .base .name-row .badge { background: var(--a); }
-.over > .badge, .over .name-row .badge { background: var(--b); }
+.item-row.base .badge, .base .name-row .badge { background: var(--a); }
+.item-row.over .badge, .over .name-row .badge { background: var(--b); }
 #modal-layer {
   position: fixed;
   inset: 0;
@@ -599,8 +604,19 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 .name-row { display: flex; gap: 6px; }
 .name-row .badge { width: 34px; height: 34px; border-radius: 8px; }
 .name-row .badge svg { width: 17px; height: 17px; }
-.item-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border: 0; border-radius: 12px; background: none; text-align: left; transition: background 0.14s; }
+/* a row: the item, then (for a pin) the distance-rings button on the right, its icon in line with the chevron above */
+.item-row { display: flex; align-items: center; border-radius: 12px; transition: background 0.14s; }
 .item-row:hover { background: var(--soft); }
+.item-open { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 7px 8px; border: 0; border-radius: 12px; background: none; text-align: left; }
+.ring-btn { flex: none; width: 26px; height: 26px; margin-right: 3px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink-3); opacity: 0; transition: opacity 0.14s, background 0.14s, color 0.14s, transform 0.2s var(--spring); }
+.item-row:hover .ring-btn, .ring-btn:focus-visible, .ring-btn.on { opacity: 1; }
+.ring-btn:hover { background: #e3e7eb; color: var(--ink); }
+.ring-btn:active { transform: scale(0.9); }
+.base .ring-btn.on { background: #dfe8fd; color: var(--a-ink); }
+.over .ring-btn.on { background: #fde6d8; color: var(--b-ink); }
+.base .ring-btn.on:hover { background: #cfdcfc; }
+.over .ring-btn.on:hover { background: #fbd8c3; }
+@media (hover: none) { .ring-btn { opacity: 1; } } /* no hover to reveal it on a touch screen */
 .item-main { flex: 1; min-width: 0; line-height: 1.25; }
 .item-main b { display: block; font-size: 13.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .item-main small { display: block; font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -759,6 +775,7 @@ input.field { -webkit-appearance: none; appearance: none; }
   .drawer { top: 16%; left: 0; right: 0; bottom: 0; width: auto; border-radius: 18px 18px 0 0; transform: translateY(105%); }
   /* the list leaves the sheet: a narrow, foldable card at the top left of the map */
   #places { position: fixed; z-index: 21; top: 8px; left: 8px; width: min(248px, calc(100vw - 120px)); max-height: calc(100% - var(--sheet-h, 46%) - 76px); }
+  #places-head .head-ic { margin: 0; } /* the card is narrow: the title needs the room */
   #modal-layer { padding: 12px; }
   /* commutes, options and add stay along the top; scale, view toggles and zoom share the bottom edge of the map, above the sheet */
   #toolbar { left: 50%; top: auto; bottom: calc(var(--sheet-h, 46%) + 10px); gap: 6px; }
