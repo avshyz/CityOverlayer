@@ -1,0 +1,50 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time; a push during a deployment waits for it instead of cancelling it.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # GitHub Pages lets browsers cache files for 10 minutes. Giving each local .js and .css a
+      # ?v=<first 8 hex digits of its git hash> gives it a new address whenever it changes, so a
+      # browser never pairs a new index.html with an old script or stylesheet. A ?v= that is
+      # already there (say, one left over from a merge) is replaced.
+      - name: Version the scripts and stylesheets index.html loads
+        run: |
+          set -euo pipefail
+          files=$(grep -oE '(src|href)="[^":?#"]+\.(js|css)(\?v=[^"]*)?"' index.html | cut -d'"' -f2 | cut -d'?' -f1 | sort -u)
+          for f in $files; do
+            [ -f "$f" ] || { echo "::error file=index.html::index.html loads $f, which does not exist"; exit 1; }
+            h=$(git hash-object "$f" | cut -c1-8)
+            re=$(printf '%s' "$f" | sed 's/[.]/[.]/g')
+            sed -i -E "s#\"$re(\\?v=[^\"]*)?\"#\"$f?v=$h\"#g" index.html
+            echo "$f?v=$h"
+          done
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: .
+
+      - id: deployment
+        uses: actions/deploy-pages@v5

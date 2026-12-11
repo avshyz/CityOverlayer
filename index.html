@@ -8,9 +8,9 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<!-- GitHub Pages lets browsers cache files for 10 minutes. The ?v= on style.css, app.js and data/*.js is each
-     file's git hash, set by .githooks/pre-commit on every commit: never edit it by hand. -->
-<link rel="stylesheet" href="style.css?v=4eafcd99">
+<!-- GitHub Pages lets browsers cache files for 10 minutes. On deploy, .github/workflows/pages.yml adds
+     ?v=<file hash> to every local .js and .css below: keep their paths plain here. -->
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main id="stage">
@@ -91,16 +91,16 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/polygon-clipping@0.15.7/dist/polygon-clipping.umd.min.js"></script>
-<script src="data/berlin.js?v=fe5fdcdc"></script>
-<script src="data/vienna.js?v=c6b961ac"></script>
-<script src="data/telaviv.js?v=1a9447b9"></script>
-<script src="data/haifa.js?v=a77122d1"></script>
-<script src="data/ashdod.js?v=f3c85c39"></script>
-<script src="data/weimar.js?v=03b8b69e"></script>
-<script src="data/greifswald.js?v=488b058a"></script>
-<script src="data/rehovot.js?v=71c4566f"></script>
-<script src="data/vancouver.js?v=524b78fb"></script>
-<script src="data/jerusalem.js?v=5982c4d6"></script>
-<script src="app.js?v=93c0b624"></script>
+<script src="data/berlin.js"></script>
+<script src="data/vienna.js"></script>
+<script src="data/telaviv.js"></script>
+<script src="data/haifa.js"></script>
+<script src="data/ashdod.js"></script>
+<script src="data/weimar.js"></script>
+<script src="data/greifswald.js"></script>
+<script src="data/rehovot.js"></script>
+<script src="data/vancouver.js"></script>
+<script src="data/jerusalem.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
