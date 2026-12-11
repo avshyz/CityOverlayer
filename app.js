@@ -2213,12 +2213,14 @@ function closeSug() {
 }
 const sugNote = (input, text) => openSug(input, `<p class="msg">${text}</p>`, null);
 // A commute's ends can be any of the saved pins in its city: they come first in the list, matched
-// on their name or address, and show up as soon as the field is focused.
+// on their name or address, and show up as soon as the field is focused. The pin the other end
+// already stands on is left out: a commute doesn't go from a place to itself.
 function pinHits(x, kind, q) {
   if (kind === 'at') return [];
   q = q.toLowerCase();
+  const other = x[kind === 'from' ? 'to' : 'from'];
   return state.pins
-    .filter(p => p.city === x.city && p.lat != null && (!q || (p.name || '').toLowerCase().includes(q) || (p.label || '').toLowerCase().includes(q)))
+    .filter(p => p.city === x.city && p.lat != null && !sameSpot(p, other) && (!q || (p.name || '').toLowerCase().includes(q) || (p.label || '').toLowerCase().includes(q)))
     .map(p => ({ lat: p.lat, lng: p.lng, label: p.name || p.label, pin: p }));
 }
 function showResults(x, kind, input, res) {
