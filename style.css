@@ -454,13 +454,13 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 .eq b { display: inline-block; font-weight: 680; }
 .eq b.base { color: var(--a-ink); }
 .eq b.over { color: var(--b-ink); }
+/* the size glyph: each city's figure is drawn in a 42px box scaled from its bottom-left corner;
+   script sets the shapes and colours, and the head only shows on a person */
 .glyph { position: relative; width: 42px; height: 42px; flex: none; }
-.glyph i { position: absolute; left: 0; bottom: 0; width: 42px; height: 42px; border: 2px solid; border-radius: 8px; transform-origin: 0 100%; }
-.glyph i.base { border-color: var(--a); }
-.glyph i.over { border-color: var(--b); }
+.glyph .fig { position: absolute; left: 0; bottom: 0; width: 42px; height: 42px; transform-origin: 0 100%; opacity: 0; } /* hidden until there is something to compare */
+.glyph .fig i { position: absolute; display: block; border: 2px solid; }
+.glyph .fig .hd { left: 13px; top: 1px; width: 16px; height: 16px; border-radius: 50%; transform-origin: 50% 100%; transform: scale(0); opacity: 0; }
 .pair .city { background: #fff; }
-.glyph i.base { background: var(--a); }
-.glyph i.over { background: var(--b); }
 .seg.icons button { width: 32px; padding: 0; display: grid; place-items: center; overflow: hidden; flex: none; }
 .seg.icons button.leaving { pointer-events: none; }
 .seg.icons button svg { width: 17px; height: 17px; }
