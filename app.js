@@ -44,6 +44,8 @@ const ICON = {
   over: '<svg viewBox="0 0 24 24"><path d="M12 12.5 21 17l-9 4.5L3 17z" opacity=".45"/><path d="M12 2.5 21 7l-9 4.5L3 7z" fill="currentColor"/></svg>',
   area: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2.5" stroke-dasharray="4.2 3.4"/></svg>',
   built: '<svg viewBox="0 0 24 24"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4M10 10h4M10 14h4M10 18h4"/></svg>',
+  // a compass needle; the north half is filled
+  north: '<svg viewBox="0 0 24 24"><path d="M12 2.5 16 12H8z" fill="currentColor"/><path d="M12 21.5 8 12h8z"/></svg>',
   route: '<svg viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>',
 };
 const PIN_ICONS = {
@@ -122,6 +124,16 @@ const CITIES = {
       { id: 'metro', label: 'Vancouver + neighbouring cities', test: () => true },
     ],
     listGroup: u => (u.tier === 'city' ? 'City of Vancouver' : 'Neighbouring cities'),
+  },
+  jerusalem: {
+    name: 'Jerusalem', center: [31.7820, 35.2196],
+    presets: [
+      { id: 'all', label: 'All of Jerusalem', test: () => true },
+      // the ring is West Jerusalem: the Israeli side of the 1949 armistice line (no-man's land and Mount Scopus not in it)
+      { id: 'west', label: 'West Jerusalem (Israeli side before 1967)', test: u => u.inRing },
+      { id: 'oldcity', label: 'The Old City', test: u => u.tier === 'old' },
+    ],
+    partText: u => (u.part === 'in' ? 'west of the Green Line' : u.part === 'out' ? 'east of the Green Line' : ''),
   },
 };
 
@@ -305,8 +317,9 @@ const saved = loadState();
 const state = Object.assign({
   base: 'berlin', over: 'telaviv', detail: 'outline', street: true,
   sel: {}, fill: 0.3, style: 'osm', rings: false, lock: false,
-  anchor: null, commutes: [], pins: [], hinted: false, stat: 'area', cam: null,
+  anchor: null, rot: 0, commutes: [], pins: [], hinted: false, stat: 'area', cam: null,
 }, saved);
+if (!Number.isFinite(state.rot)) state.rot = 0;
 if (saved.view) { // settings saved by the first version of this page
   state.detail = saved.view === 'districts' || (saved.view === 'map' && saved.mapDistricts) ? 'districts' : 'outline';
   state.street = saved.view === 'map';
@@ -387,6 +400,7 @@ function save() {
 function resetAnchor() {
   const a = city[state.base].center, b = city[state.over].center;
   state.anchor = { a: { lat: a[0], lng: a[1] }, b: { lat: b[0], lng: b[1] } };
+  state.rot = 0;
 }
 
 const defaultPreset = cid => CITIES[cid].presets[0].id;
@@ -436,7 +450,7 @@ const roleOf = cid => (cid === state.base ? 'base' : cid === state.over ? 'over'
 // ---------- maps ----------
 const common = { zoomControl: false, attributionControl: false, zoomAnimation: false, fadeAnimation: false, markerZoomAnimation: false, boxZoom: false, keyboard: false };
 const slave = { ...common, zoomSnap: 0, minZoom: 0, maxZoom: 24, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, touchZoom: false };
-const mapA = L.map('mapA', { ...common, zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 100, minZoom: 7, maxZoom: 18 });
+const mapA = L.map('mapA', { ...common, zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 100, minZoom: 7, maxZoom: 18, doubleClickZoom: false });
 const mapB = L.map('mapB', slave);
 const mapT = L.map('mapT', slave);
 L.control.scale({ imperial: false, maxWidth: 120 }).addTo(mapT);
@@ -464,18 +478,19 @@ const tiles = L.tileLayer('', { maxZoom: 24 });
 
 // Mercator stretches by 1/cos(lat), so the overlay map runs at a fractional zoom offset
 // that cancels the difference between the two cities' latitudes.
+// The overlay can also be turned: state.rot degrees clockwise on screen, about the anchor.
 const stretch = cid => 1 / Math.cos(rad(city[cid].center[0]));
 function xf() {
-  const kA = stretch(state.base), kB = stretch(state.over);
-  return { s: kB / kA, dz: Math.log2(kA / kB), pa: CRS.project(L.latLng(state.anchor.a)), pb: CRS.project(L.latLng(state.anchor.b)) };
+  const kA = stretch(state.base), kB = stretch(state.over), r = rad(state.rot || 0);
+  return { s: kB / kA, dz: Math.log2(kA / kB), cos: Math.cos(r), sin: Math.sin(r), pa: CRS.project(L.latLng(state.anchor.a)), pb: CRS.project(L.latLng(state.anchor.b)) };
 }
 function aToB(ll) {
-  const t = xf(), p = CRS.project(L.latLng(ll));
-  return CRS.unproject(L.point(t.pb.x + (p.x - t.pa.x) * t.s, t.pb.y + (p.y - t.pa.y) * t.s));
+  const t = xf(), p = CRS.project(L.latLng(ll)), x = (p.x - t.pa.x) * t.s, y = (p.y - t.pa.y) * t.s;
+  return CRS.unproject(L.point(t.pb.x + x * t.cos - y * t.sin, t.pb.y + x * t.sin + y * t.cos));
 }
 function bToA(ll) {
-  const t = xf(), p = CRS.project(L.latLng(ll));
-  return CRS.unproject(L.point(t.pa.x + (p.x - t.pb.x) / t.s, t.pa.y + (p.y - t.pb.y) / t.s));
+  const t = xf(), p = CRS.project(L.latLng(ll)), x = (p.x - t.pb.x) / t.s, y = (p.y - t.pb.y) / t.s;
+  return CRS.unproject(L.point(t.pa.x + x * t.cos + y * t.sin, t.pa.y - x * t.sin + y * t.cos));
 }
 function syncSlaves() {
   if (!ready) return;
@@ -485,7 +500,26 @@ function syncSlaves() {
 }
 mapA.on('move zoom', syncSlaves);
 mapA.on('zoomend', () => { drawRings(); relabel(); });
+// The overlay map turns as a whole about the middle of the screen, which is also its own middle.
+// While turned it grows into a square as wide as the screen's diagonal, so no corner is left bare.
+// Its labels turn back the other way (--unturn), so they stay upright.
+let mapBBox = '';
+function turnMapB() {
+  const el = mapB.getContainer(), deg = state.rot || 0, s = stage.getBoundingClientRect();
+  const d = Math.ceil(Math.hypot(s.width, s.height)) + 2;
+  const box = deg ? `${(s.width - d) / 2}|${(s.height - d) / 2}|${d}` : '';
+  if (box !== mapBBox) {
+    mapBBox = box;
+    const [x, y] = box.split('|');
+    Object.assign(el.style, deg ? { inset: 'auto', left: x + 'px', top: y + 'px', width: d + 'px', height: d + 'px' } : { inset: '', left: '', top: '', width: '', height: '' });
+    mapB.invalidateSize({ animate: false, pan: false });
+    syncSlaves();
+  }
+  el.style.transform = deg ? `rotate(${deg}deg)` : '';
+  el.style.setProperty('--unturn', -deg + 'deg');
+}
 window.addEventListener('resize', () => {
+  turnMapB();
   for (const m of [mapA, mapB, mapT]) m.invalidateSize({ animate: false });
   syncSlaves();
   relabel();
@@ -630,6 +664,25 @@ function glideTo(center, zoom, ms = 650) {
 }
 stage.addEventListener('pointerdown', stopGlide, true);
 stage.addEventListener('wheel', stopGlide, { capture: true, passive: true });
+// Zoom by dz levels about a point on screen, which stays put all the way.
+function zoomAround(pt, dz) {
+  stopGlide();
+  const z0 = mapA.getZoom(), z = Math.min(mapA.getMaxZoom(), Math.max(mapA.getMinZoom(), z0 + dz));
+  const z1 = state.street ? Math.round(z) : Math.round(z * 4) / 4;
+  if (Math.abs(z1 - z0) < 0.01) return;
+  const ll = mapA.containerPointToLatLng(pt), off = pt.subtract(mapA.getSize().divideBy(2));
+  const view = z => mapA.setView(mapA.unproject(mapA.project(ll, z).subtract(off), z), z, { animate: false });
+  if (REDUCED || document.hidden) { view(z1); return; }
+  gliding = true;
+  mapA.options.zoomSnap = 0;
+  const t0 = performance.now();
+  const step = now => {
+    const t = Math.min(1, (now - t0) / 280), k = 1 - Math.pow(1 - t, 3);
+    view(z0 + (z1 - z0) * k);
+    if (t < 1) flight = requestAnimationFrame(step); else stopGlide();
+  };
+  flight = requestAnimationFrame(step);
+}
 
 function targetView(bounds) {
   const pad = viewPadding(), tl = L.point(pad.paddingTopLeft), br = L.point(pad.paddingBottomRight);
@@ -647,9 +700,11 @@ function fitTo(bounds, animate) {
   const [center, zoom] = targetView(bounds);
   if (animate) glideTo(center, zoom); else { stopGlide(); mapA.setView(center, zoom, { animate: false }); }
 }
+// The overlay's box in base coordinates: all four corners, since a turned box is no longer upright.
+const overBounds = b => L.latLngBounds([[b[1], b[0]], [b[1], b[2]], [b[3], b[2]], [b[3], b[0]]].map(p => bToA(p)));
 function bothBounds() {
-  const a = V.base.bbox, b = V.over.bbox;
-  return L.latLngBounds([[a[1], a[0]], [a[3], a[2]]]).extend(bToA([b[1], b[0]])).extend(bToA([b[3], b[2]]));
+  const a = V.base.bbox;
+  return L.latLngBounds([[a[1], a[0]], [a[3], a[2]]]).extend(overBounds(V.over.bbox));
 }
 function fitAll(animate = true) { fitTo(bothBounds(), animate); }
 
@@ -930,7 +985,9 @@ function relabel() {
     // offsets in pixels; 'r', 'l', 'u' and 'd' mean beside, above or below the point, clear of the label's own size
     const offs = (it.offs || [[0, 0]]).map(o => [o[0] === 'r' ? hw + 12 : o[0] === 'l' ? -hw - 12 : o[0], o[1] === 'u' ? -hh - 12 : o[1] === 'd' ? hh + 12 : o[1]]);
     const shown = ll => (it.conv ? bToA(ll) : ll);
-    const boxAt = (ll, o) => { const p = it.map.latLngToContainerPoint(shown(ll)); return [p.x + o[0] - hw, p.y + o[1] - hh, p.x + o[0] + hw, p.y + o[1] + hh]; };
+    // on screen; the overlay map may be turned, so its own labels are found through the top map
+    const scr = ll => (it.map === mapB ? mapT.latLngToContainerPoint(bToA(ll)) : it.map.latLngToContainerPoint(shown(ll)));
+    const boxAt = (ll, o) => { const p = scr(ll); return [p.x + o[0] - hw, p.y + o[1] - hh, p.x + o[0] + hw, p.y + o[1] + hh]; };
     // The base city's name prefers ground the overlay leaves free, across the label's whole width.
     const clash = ll => { const p = it.map.latLngToContainerPoint(ll); return [-hw, 0, hw].some(dx => under(it.map.containerPointToLatLng([p.x + dx, p.y]))) ? 1 : 0; };
     const alts = it.avoidOver ? [...it.alts].sort((p, q) => clash(p) - clash(q)) : it.alts;
@@ -1301,8 +1358,8 @@ function renderPicker() {
 }
 // Show the whole city being picked from, not just its current selection.
 function fitCity(role, animate = true) {
-  const b = V[role].c.bbox, conv = ll => (role === 'over' ? bToA(ll) : L.latLng(ll));
-  fitTo(L.latLngBounds(conv([b[1], b[0]]), conv([b[3], b[2]])), animate);
+  const b = V[role].c.bbox;
+  fitTo(role === 'over' ? overBounds(b) : L.latLngBounds([[b[1], b[0]], [b[3], b[2]]]), animate);
 }
 // Done keeps the picked areas; Back and Esc put back the selection the picker started from.
 function closePicker(keep) {
@@ -1363,6 +1420,7 @@ function setSeg(seg, match, animate = true) {
 window.addEventListener('resize', () => $$('.seg').forEach(seg => placeThumb(seg, false)));
 
 function renderToolbar() {
+  renderCompass();
   const lock = $('#zlock');
   lock.classList.toggle('on', !!state.lock);
   lock.setAttribute('aria-pressed', !!state.lock);
@@ -1387,7 +1445,7 @@ function renderOptions() {
     + (state.street ? `<label class="opt"><span>Street map style</span><select class="sel" data-opt="style">${Object.entries(TILES).map(([k, t]) => `<option value="${k}" ${state.style === k ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>` : '')
     + sw('rings', 'Distance rings around the overlay centre')
     + '<div class="opt"><span>Overlay position</span><button class="btn sm" data-act="recenter">Re-centre</button></div>'
-    + '<p class="note">Routes come from OSRM (car, bike, walking; no public transport). Address search uses Photon and OpenStreetMap Nominatim. Boundaries: Geoportal Berlin, Stadt Wien (data.wien.gv.at), OpenStreetMap contributors.</p>';
+    + '<p class="note">Routes come from OSRM (car, bike, walking; no public transport). Address search uses Photon and OpenStreetMap Nominatim. Boundaries: Geoportal Berlin, Stadt Wien (data.wien.gv.at), City of Vancouver, Jerusalem Transportation Master Plan Team (neighbourhoods), OCHA and Bimkom (the 1949 Green Line), OpenStreetMap contributors.</p>';
 }
 $('#opts').addEventListener('input', e => {
   const t = e.target, k = t.dataset.opt;
@@ -1857,7 +1915,7 @@ $('#modal').addEventListener('keydown', e => {
 
 // ---------- map interaction ----------
 const ptOf = e => { const r = stage.getBoundingClientRect(); return L.point(e.clientX - r.left, e.clientY - r.top); };
-const lngLat = (role, pt) => { const ll = (role === 'base' ? mapA : mapB).containerPointToLatLng(pt); return [ll.lng, ll.lat]; };
+const lngLat = (role, pt) => { const a = mapA.containerPointToLatLng(pt), ll = role === 'base' ? a : aToB(a); return [ll.lng, ll.lat]; };
 function overHit(pt) {
   const p = lngLat('over', pt);
   if (inBox(p, V.over.bbox) && inGeom(p, V.over.merged)) return true;
@@ -1931,6 +1989,79 @@ function checkCovered() {
   covered = now;
 }
 mapA.on('moveend', checkCovered);
+
+// Desktop: Shift and drag turns the overlay about its middle, like a dial. It works anywhere on the map,
+// so a small overlay can be turned from well outside it, with fine control.
+let dial = null;
+const canDial = e => e.shiftKey && e.pointerType !== 'touch' && !state.lock && !spaceDown && !pick && !e.target.closest('.hud');
+stage.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || !e.isPrimary || !canDial(e)) return;
+  e.preventDefault();   // no compat mousedown, so Leaflet never starts a pan
+  e.stopImmediatePropagation();
+  const q = overMiddle(), c = mapT.latLngToContainerPoint(bToA(q)), pt = ptOf(e);
+  cancelAnimationFrame(turning);
+  dial = { id: e.pointerId, q, c, last: Math.atan2(pt.y - c.y, pt.x - c.x) * 180 / Math.PI, moved: false };
+  try { stage.setPointerCapture(e.pointerId); } catch (err) { /* the pointer is already gone */ }
+  stage.classList.add('turning');
+}, true);
+stage.addEventListener('pointermove', e => {
+  if (!dial || e.pointerId !== dial.id) {
+    if (!grab && !dial) stage.classList.toggle('can-turn', canDial(e));
+    return;
+  }
+  e.stopImmediatePropagation();
+  const pt = ptOf(e), dx = pt.x - dial.c.x, dy = pt.y - dial.c.y;
+  if (Math.hypot(dx, dy) < 16) return; // too near the middle for a steady angle
+  const now = Math.atan2(dy, dx) * 180 / Math.PI, d = wrapDeg(now - dial.last);
+  dial.last = now;
+  if (!d) return;
+  dial.moved = true;
+  turnOverlay((state.rot || 0) + d, dial.q);
+}, true);
+function endDial(e) {
+  if (!dial || e.pointerId !== dial.id) return;
+  const d = dial;
+  dial = null;
+  stage.classList.remove('turning');
+  swallowClick = true; // the click that ends the drag must not pick an area or place a pin
+  setTimeout(() => { swallowClick = false; }, 80);
+  if (!d.moved) return;
+  if (state.rot && Math.abs(state.rot) < SNAP_NORTH) glideTurn(0, d.q, 200);
+  else { relabel(); renderPlaces(); checkCovered(); save(); }
+}
+stage.addEventListener('pointerup', endDial, true);
+stage.addEventListener('pointercancel', endDial, true);
+const shiftCursor = on => stage.classList.toggle('can-turn', on && !state.lock && !pick && stage.matches(':hover') && !document.querySelector('#stage .hud:hover'));
+document.addEventListener('keydown', e => { if (e.key === 'Shift' && !typing(e.target)) shiftCursor(true); });
+document.addEventListener('keyup', e => { if (e.key === 'Shift') shiftCursor(false); });
+window.addEventListener('blur', () => shiftCursor(false));
+
+// Double-click, or double-tap, zooms in a level about that point; with Shift a double-click zooms out.
+// It is done here rather than by Leaflet so that it works over the overlay too, whose touches never
+// reach the map. Two taps count as one double-tap when they are quick, short and close together.
+let tapAt = null, tapZoomed = 0;
+const taps = new Map(); // touch pointers down on the map: where and when they started
+stage.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'touch') return;
+  if (taps.size || e.target.closest('.hud')) { taps.clear(); tapAt = null; taps.set(e.pointerId, null); return; } // a second finger: no tap
+  taps.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), pick: !!pick });
+}, true);
+stage.addEventListener('pointerup', e => {
+  if (e.pointerType !== 'touch' || !taps.has(e.pointerId)) return;
+  const d = taps.get(e.pointerId), now = performance.now();
+  taps.delete(e.pointerId);
+  if (!d || d.pick || now - d.t > 300 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10) { tapAt = null; return; }
+  if (tapAt && now - tapAt.t < 320 && Math.hypot(e.clientX - tapAt.x, e.clientY - tapAt.y) < 32) {
+    tapAt = null;
+    tapZoomed = now;
+    zoomAround(ptOf(e), 1);
+  } else tapAt = { x: e.clientX, y: e.clientY, t: now };
+}, true);
+stage.addEventListener('pointercancel', e => { taps.delete(e.pointerId); }, true);
+stage.addEventListener('dblclick', e => {
+  if (e.target.closest('.hud') || performance.now() - tapZoomed < 600) return; // a double-tap was handled already
+  zoomAround(ptOf(e), e.shiftKey ? -1 : 1);
+});
 
 // Grabbing inside the overlay's outline moves the overlay instead of panning the map.
 let grab = null, swallowClick = false;
@@ -2020,6 +2151,100 @@ stage.addEventListener('pointerup', endGrab);
 stage.addEventListener('pointercancel', endGrab);
 stage.addEventListener('click', e => { if (swallowClick) { e.stopPropagation(); swallowClick = false; } }, true);
 
+// Turning the overlay. deg is clockwise; q is a point of the overlay city ([lat, lng]) that stays where
+// it is on screen while the rest turns about it. An overlay joined at a pair of spots turns about that
+// pair instead, so the two stay together: the anchor is then left exactly as it is.
+const wrapDeg = d => ((d % 360) + 540) % 360 - 180;
+function turnOverlay(deg, q) {
+  const p = CRS.project(bToA(q)), keep = joined();
+  state.rot = Math.abs(wrapDeg(deg)) < 1e-6 ? 0 : wrapDeg(deg);
+  if (!keep) {
+    const t = xf(), e = CRS.project(L.latLng(q)).subtract(t.pb).divideBy(t.s);
+    const a = CRS.unproject(L.point(p.x - (e.x * t.cos + e.y * t.sin), p.y - (-e.x * t.sin + e.y * t.cos)));
+    state.anchor.a = { lat: a.lat, lng: a.lng };
+  }
+  turnMapB();
+  syncSlaves();
+  followOverlay();
+  drawRings();
+  renderCompass();
+}
+let turning = 0;
+function glideTurn(to, q, ms = 420) {
+  cancelAnimationFrame(turning);
+  const from = state.rot || 0, d = wrapDeg(to - from);
+  const finish = () => { turnOverlay(to, q); relabel(); renderPlaces(); checkCovered(); save(); };
+  if (REDUCED || document.hidden || Math.abs(d) < 0.01) { finish(); return; }
+  const t0 = performance.now();
+  const step = now => {
+    const u = Math.min(1, (now - t0) / ms), k = 1 - Math.pow(1 - u, 3);
+    if (u < 1) { turnOverlay(from + d * k, q); turning = requestAnimationFrame(step); } else finish();
+  };
+  turning = requestAnimationFrame(step);
+}
+// The middle of the overlay's selected areas, which a turn back to north keeps in place; or, when the
+// overlay is joined at a pair of spots, that pair.
+function overMiddle() {
+  const j = joined();
+  if (j) return [j.b.lat, j.b.lng];
+  const v = V.over, c = v.merged.length ? cityLabelPts(v)[0] : [(v.bbox[0] + v.bbox[2]) / 2, (v.bbox[1] + v.bbox[3]) / 2];
+  return [c[1], c[0]];
+}
+
+// Two fingers turn the overlay: the twist between them turns it about the point under them, while the
+// pinch still zooms the map (Leaflet keeps the map point under the fingers there, so the overlay's does
+// not slip either). A twist under TWIST_START degrees is ignored, so a plain pinch never turns it, and
+// a release within SNAP_NORTH degrees of north settles on north.
+const TWIST_START = 10, SNAP_NORTH = 7;
+let twist = null;
+const touchAngle = (t1, t2) => Math.atan2(t2.clientY - t1.clientY, t2.clientX - t1.clientX) * 180 / Math.PI;
+stage.addEventListener('touchstart', e => {
+  if (twist && e.touches.length > 2) { endTwist(); return; }
+  if (e.touches.length !== 2 || state.lock || pick || [...e.touches].some(t => t.target.closest && t.target.closest('.hud'))) return;
+  const [t1, t2] = e.touches, r = stage.getBoundingClientRect();
+  const mid = L.point((t1.clientX + t2.clientX) / 2 - r.left, (t1.clientY + t2.clientY) / 2 - r.top);
+  cancelAnimationFrame(turning);
+  twist = { ids: [t1.identifier, t2.identifier], last: touchAngle(t1, t2), sum: 0, on: false, pivot: mapA.containerPointToLatLng(mid) };
+}, { capture: true, passive: true });
+stage.addEventListener('touchmove', e => {
+  if (!twist) return;
+  const [t1, t2] = twist.ids.map(id => [...e.touches].find(t => t.identifier === id));
+  if (!t1 || !t2) return;
+  const now = touchAngle(t1, t2);
+  let d = wrapDeg(now - twist.last);
+  twist.last = now;
+  if (!twist.on) {
+    twist.sum += d;
+    if (Math.abs(twist.sum) < TWIST_START) return;
+    twist.on = true;
+    d = twist.sum - Math.sign(twist.sum) * TWIST_START; // carry on from here, without a jump
+  }
+  turnOverlay((state.rot || 0) + d, aToB(twist.pivot));
+}, { capture: true, passive: true });
+function endTwist() {
+  const t = twist;
+  twist = null;
+  if (!t || !t.on) return;
+  const q = aToB(t.pivot);
+  if (state.rot && Math.abs(state.rot) < SNAP_NORTH) glideTurn(0, q, 200);
+  else { relabel(); renderPlaces(); checkCovered(); save(); }
+}
+stage.addEventListener('touchend', e => { if (twist && e.touches.length < 2) endTwist(); }, { capture: true, passive: true });
+stage.addEventListener('touchcancel', () => endTwist(), { capture: true, passive: true });
+
+// The compass shows only while the overlay is turned. Its needle points to the overlay's north, and a
+// click turns the overlay back.
+function renderCompass() {
+  const b = $('#znorth'), deg = state.rot || 0, show = !!deg;
+  if (b.hidden === show) {
+    b.hidden = !show;
+    if (show) play(b, [{ height: '0px', opacity: 0 }, { height: '34px', opacity: 1 }], 300, SNAP);
+  }
+  if (!show) return;
+  b.firstChild.style.transform = `rotate(${deg}deg)`;
+  b.dataset.tip = `Overlay turned ${Math.round(Math.abs(deg))}° ${deg > 0 ? 'clockwise' : 'anticlockwise'}. Click to turn it back to north.`;
+}
+
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (!$('#add-menu').hidden || !$('#opts-pop').hidden) togglePop(null);
@@ -2033,6 +2258,15 @@ if (!$('#zlock')) { // a cached copy of the page from before the lock button exi
   b.setAttribute('aria-label', 'Lock the overlay');
   $('#zoomctl').prepend(b);
 }
+if (!$('#znorth')) { // a cached copy of the page from before the compass existed
+  const b = document.createElement('button');
+  b.id = 'znorth';
+  b.hidden = true;
+  b.setAttribute('aria-label', 'Turn the overlay back to north');
+  $('#zlock').after(b);
+}
+$('#znorth').innerHTML = ICON.north;
+$('#znorth').addEventListener('click', () => { if (state.rot) glideTurn(0, overMiddle()); });
 $('#zlock').addEventListener('click', () => {
   state.lock = !state.lock;
   renderToolbar();
@@ -2066,6 +2300,7 @@ const measureSheet = () => document.documentElement.style.setProperty('--sheet-h
 new ResizeObserver(measureSheet).observe($('#left'));
 mapA.setView(city[state.base].center, 11);
 ready = true;
+turnMapB();
 syncSlaves();
 update();
 // The map comes back where it was left, as long as the base city is the same one.
@@ -2087,6 +2322,6 @@ mapA.on('moveend', () => {
   camTimer = setTimeout(keep, 300);
 });
 for (const c of state.commutes) if (done(c) && !c.route) routeCommute(c);
-if (!state.hinted && !edit) toast(`Drag ${V.over.c.name} to move it across ${V.base.c.name}`, 30000);
+if (!state.hinted && !edit) toast(`Drag ${V.over.c.name} to move it across ${V.base.c.name}. ${matchMedia('(pointer: coarse)').matches ? 'Twist two fingers' : 'Shift-drag'} to turn it.`, 30000);
 window.cityOverlay = { mapA, mapB, mapT, state, V, city, builtShape, builtParts }; // handy in the console
 })();

@@ -1,16 +1,19 @@
 import json, sys, time, urllib.request, urllib.parse
 UA = "city-overlay-builder/0.1"
 out_dir = sys.argv[1]
+# Gush Dan: the Tel Aviv District ("tlv", "district") and the cities beyond it that are one built-up
+# area with it ("greater"). The Sharon (Ra'anana, Kfar Saba, Hod HaSharon), the Shfela (Rehovot,
+# Ness Ziona, Lod, Ramla) and Rosh HaAyin and Elad in the east are left out: they are in the
+# statistics bureau's Tel Aviv metropolitan area, which reaches well past Gush Dan.
+GUSH_DAN = {"tlv", "district", "greater"}
 names = [
  ("Tel Aviv-Yafo","tlv"),("Ramat Gan","district"),("Givatayim","district"),("Bnei Brak","district"),
  ("Holon","district"),("Bat Yam","district"),("Herzliya","district"),("Ramat HaSharon","district"),
- ("Kiryat Ono","district"),("Or Yehuda","district"),("Giv'at Shmuel","district"),("Azor","district"),
- ("Kfar Shmaryahu","district"),
- ("Petah Tikva","greater"),("Rishon LeZion","greater"),("Ra'anana","greater"),("Kfar Saba","greater"),
- ("Hod HaSharon","greater"),("Yehud-Monosson","greater"),("Ganei Tikva","greater"),("Savyon","greater"),
- ("Ness Ziona","greater"),("Rehovot","greater"),("Lod","greater"),("Ramla","greater"),("Rosh HaAyin","greater"),
- ("Beit Dagan","greater"),("Elad","greater"),
- ("Ashdod","ashdod"),
+ ("Kiryat Ono","district"),("Or Yehuda","district"),("Azor","district"),("Kfar Shmaryahu","district"),
+ ("Petah Tikva","greater"),("Giv'at Shmuel","greater"),("Rishon LeZion","greater"),
+ ("Yehud-Monosson","greater"),("Ganei Tikva","greater"),("Savyon","greater"),("Beit Dagan","greater"),
+ # cities of their own, each written to <ring>.json
+ ("Ashdod","ashdod"),("Rehovot","rehovot"),
 ]
 feats = []
 for name, ring in names:
@@ -36,4 +39,8 @@ for name, ring in names:
             "name": name, "name_he": nd.get("name:he") or nd.get("name"), "osm_id": p["osm_id"], "ring": ring}})
         print("ok", name, p["osm_id"], p.get("type"), nd.get("name"), pick["geometry"]["type"])
     time.sleep(1.2)
-json.dump({"type": "FeatureCollection", "features": feats}, open(out_dir + "/il_munis.json", "w"), ensure_ascii=False)
+def dump(fs, name):
+    json.dump({"type": "FeatureCollection", "features": fs}, open(out_dir + "/" + name, "w"), ensure_ascii=False)
+dump([f for f in feats if f["properties"]["ring"] in GUSH_DAN], "il_munis.json")
+for ring in {f["properties"]["ring"] for f in feats} - GUSH_DAN:
+    dump([f for f in feats if f["properties"]["ring"] == ring], ring + ".json")
