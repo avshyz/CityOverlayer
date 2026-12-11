@@ -2878,7 +2878,6 @@ async function mountSheet() {
       swipeDismissal: false,  // it is the app's panel, not a dialog: swiping down stops at the peek
       inertOutside: false,    // and the map stays usable around it
       enteringAnimationSettings: { skip: true }, // it is on screen already: Silk takes it over where it stands
-      steppingAnimationSettings: 'bouncy', // Silk's default step ('smooth') is overdamped and looks linear; this matches the app's spring
       onClickOutside: { dismiss: false, stopOverlayPropagation: false },
       onEscapeKeyDown: { dismiss: false, stopOverlayPropagation: false },
       onPresentAutoFocus: { focus: false },
