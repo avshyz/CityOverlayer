@@ -47,6 +47,7 @@ const ICON = {
   // a compass needle; the north half is filled
   north: '<svg viewBox="0 0 24 24"><path d="M12 2.5 16 12H8z" fill="currentColor"/><path d="M12 21.5 8 12h8z"/></svg>',
   route: '<svg viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>',
+  both: '<svg viewBox="0 0 24 24"><path d="m18 8 4 4-4 4M2 12h20M6 8l-4 4 4 4"/></svg>',
 };
 const PIN_ICONS = {
   pin: ICON.pin,
@@ -1177,7 +1178,7 @@ function drawPlaces() {
     }
     if (c.route) {
       const m = midpoint(c.route.coords);
-      top(role, `<b>${esc(commuteTitle(c))}</b><br>${esc(routeText(c))}`, 'chip', [m[1], m[0]], { rank: 9, must: true, offs: CHIP_OFFS });
+      top(role, `<b>${commuteTitleHtml(c)}</b><br>${esc(routeText(c))}`, 'chip', [m[1], m[0]], { rank: 9, must: true, offs: CHIP_OFFS });
     }
   }
   for (const p of state.pins) {
@@ -1524,7 +1525,13 @@ const routeText = c => (c.route.straight ? `${crowKm(c).toFixed(1)} km` : `${c.r
 const first = label => label.split(',')[0];
 const commuteTitle = c => c.name || (done(c) ? `${first(c.from.label)} to ${first(c.to.label)}` : 'New commute');
 const pinTitle = p => p.name || (p.label ? first(p.label) : 'New pin');
-const titleOf = x => (x.icon ? pinTitle(x) : commuteTitle(x));
+// A commute with no name of its own is titled by its ends' icons: an end that sits on a saved pin
+// shows that pin's icon, any other end a plain pin. The words stay on it for screen readers and hover.
+const pinAt = (c, end) => state.pins.find(p => p.city === c.city && sameSpot(p, c[end]));
+const endIcon = (c, end) => { const p = pinAt(c, end); return (p && PIN_ICONS[p.icon]) || ICON.pin; };
+const commuteTitleHtml = c => (c.name || !done(c) ? esc(commuteTitle(c))
+  : `<em class="ends" role="img" aria-label="${esc(commuteTitle(c))}" title="${esc(commuteTitle(c))}">${endIcon(c, 'from')}<i>${ICON.both}</i>${endIcon(c, 'to')}</em>`);
+const titleHtml = x => (x.icon ? esc(pinTitle(x)) : commuteTitleHtml(x));
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 let draft = null; // { isNew, data }: the commute or pin open in the dialog. Nothing is stored until Done.
 const cur = () => draft && draft.data;
@@ -1542,7 +1549,7 @@ function rowHtml(x) {
   const pin = !!x.icon;
   return `<button class="item-row ${roleOf(x.city)}" data-flip="${x.id}" data-id="${x.id}">
       <span class="badge">${pin ? PIN_ICONS[x.icon] || PIN_ICONS.pin : ICON.route}</span>
-      <span class="item-main"><b>${esc(titleOf(x))}</b><small>${city[x.city].name}${pin ? (x.name && x.label ? ', ' + esc(first(x.label)) : '') : x.route ? ' · ' + esc(routeText(x)) : ''}</small></span></button>`;
+      <span class="item-main"><b>${titleHtml(x)}</b><small>${city[x.city].name}${pin ? (x.name && x.label ? ', ' + esc(first(x.label)) : '') : x.route ? ' · ' + esc(routeText(x)) : ''}</small></span></button>`;
 }
 function renderPlaces() {
   const order = x => (roleOf(x.city) === 'base' ? 0 : 1); // same order as the city cards
