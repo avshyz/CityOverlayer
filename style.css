@@ -613,11 +613,10 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 #places-head:focus-visible { outline-offset: -2px; }
 .empty #places-head { flex: 0 1 40px; padding-left: 12px; border-radius: 20px; } /* a circle the size of the plus; it gives way when the spring squeezes the pill */
 #places-head h2 { min-width: 0; margin: 0; font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#places-head svg, #places-count { flex: none; }
+#places-head svg { flex: none; }
 #places-head .head-ic { margin-right: 9px; color: var(--ink-2); }
 #places-head .chev { margin-left: auto; color: var(--ink-3); transition: transform 0.4s var(--spring); }
 #places:not(.collapsed) #places-head .chev { transform: rotate(180deg); }
-#places-count { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--soft); color: var(--ink-2); font-size: 12px; font-weight: 600; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
 /* the pill shows only the icon */
 #places.empty [data-fade] { display: none; }
 #places-body { flex: 0 1 auto; min-height: 0; overflow: hidden auto; }

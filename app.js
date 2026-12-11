@@ -2029,7 +2029,6 @@ function renderPlaces() {
     if (empty) { head.removeAttribute('aria-expanded'); head.setAttribute('aria-haspopup', 'dialog'); head.setAttribute('aria-label', 'Points of interest: add a pin or a commute'); }
     else { head.setAttribute('aria-expanded', unfolded); head.removeAttribute('aria-haspopup'); head.removeAttribute('aria-label'); }
     if (empty) head.dataset.tip = 'Points of interest: the pins and commutes you add'; else delete head.dataset.tip;
-    $('#places-count').textContent = rows.length;
     const render = () => { $('#items').innerHTML = items; syncRingButtons(); };
     if (listWas && !body.hidden) flip($('#items'), render); // rows already in view move to their new places
     else { render(); $('#items').dataset.seen = '1'; } // the list fades in as a whole
@@ -2077,7 +2076,7 @@ function renderModal() {
     const on = (k === 'pin') === pin;
     return `<button data-act="kind" data-kind="${k}" class="${on ? 'on' : ''}" aria-label="${l}"${on ? '' : ` data-tip="${l}"`}>${svg}<span class="seg-txt">${l}</span></button>`;
   }).join('')}</div>`;
-  const modeSeg = `<div class="seg icons" data-key="mode" data-k="mode" role="group" aria-label="How you travel">${Object.entries(MODE_LABEL).map(([k, l]) => `<button data-act="mode" data-mode="${k}" class="${k === x.mode ? 'on' : ''}" aria-label="${l}" data-tip="${l}">${MODE_ICON[k]}</button>`).join('')}</div>`;
+  const modeSeg = `<div class="seg icons" data-key="mode" data-k="mode" data-fold=".name-row" role="group" aria-label="How you travel">${Object.entries(MODE_LABEL).map(([k, l]) => `<button data-act="mode" data-mode="${k}" class="${k === x.mode ? 'on' : ''}" aria-label="${l}" data-tip="${l}">${MODE_ICON[k]}</button>`).join('')}</div>`;
   // The pin's icons carry no tooltip: what each one stands for is the user's to decide.
   // A pin and a commute share a layout, row for row, so the dialog keeps its height between them: the
   // commute's mode joins the title row, its start takes the pin's place, and its destination takes the
@@ -2143,10 +2142,14 @@ function reshape(box, change) {
   change();
   if (REDUCED || !box.animate || document.hidden) return;
   const b1 = box.getBoundingClientRect(), seen = new Set();
-  const ghost = ({ el, at }, delay = 0) => { // the old part, back where it stood, fading out; it can't be used
+  const disarm = el => { // an old part kept on screen while it goes: it can't be used or found
     el.inert = true;
+    el.style.pointerEvents = 'none';
     for (const n of [el, ...el.querySelectorAll('[data-k], [data-act], [data-place], [data-field]')]) for (const a of ['data-k', 'data-act', 'data-place', 'data-field']) n.removeAttribute(a);
-    Object.assign(el.style, { position: 'absolute', left: at[0] + 'px', top: at[1] + 'px', width: at[2] + 'px', margin: 0, pointerEvents: 'none' });
+  };
+  const ghost = ({ el, at }, delay = 0) => { // the old part, back where it stood, fading out
+    disarm(el);
+    Object.assign(el.style, { position: 'absolute', left: at[0] + 'px', top: at[1] + 'px', width: at[2] + 'px', margin: 0 });
     box.append(el);
     el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, delay, easing: 'ease-in', fill: 'forwards' }).onfinish = () => el.remove();
   };
@@ -2158,6 +2161,7 @@ function reshape(box, change) {
   for (const el of keyed()) {
     const k = el.dataset.k, was = before.get(k), [x, y] = rel(el, b1);
     seen.add(k);
+    if (!was && 'fold' in el.dataset) { fold(el, true); continue; }
     if (!was) { el.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: 90, easing: SNAP, fill: 'backwards' }); continue; }
     const dx = was.at[0] - x, dy = was.at[1] - y, swap = 'xf' in el.dataset && was.html !== el.outerHTML;
     // a pin's icons and a commute's To field: the tiles close up into the field, or it parts into them
@@ -2176,7 +2180,28 @@ function reshape(box, change) {
     if (swap) { ghost(was); frames[0].opacity = 0; frames[1].opacity = 1; }
     if (swap || Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) play(el, frames);
   }
-  for (const [k, was] of before) if (!seen.has(k)) ghost(was);
+  for (const [k, was] of before) {
+    if (seen.has(k)) continue;
+    const row = 'fold' in was.el.dataset && box.querySelector(was.el.dataset.fold);
+    if (!row) { ghost(was); continue; }
+    disarm(was.el);
+    row.append(was.el); // back at the end of its row, which it leaves by closing up
+    const a = fold(was.el, false);
+    if (a) a.onfinish = a.oncancel = () => was.el.remove(); else was.el.remove();
+  }
+}
+// A part marked data-fold (a commute's mode, at the end of the title row; the attribute names the row)
+// opens out from nothing within its row, or closes up to nothing in it. What shares the row, the
+// title field, gives way to it or takes back the room as it goes, instead of jumping to its new width.
+function fold(el, open) {
+  const cs = getComputedStyle(el), gap = parseFloat(getComputedStyle(el.parentElement).columnGap) || 0;
+  const full = { width: el.offsetWidth + 'px', paddingLeft: cs.paddingLeft, paddingRight: cs.paddingRight, marginLeft: '0px', opacity: 1 };
+  const none = { width: '0px', paddingLeft: '0px', paddingRight: '0px', marginLeft: -gap + 'px', opacity: 0 };
+  el.style.overflow = 'hidden';
+  if (!open) return el.animate([full, none], { duration: 280, easing: SNAP, fill: 'forwards' }); // held shut until it is removed
+  const a = play(el, [none, full]);
+  if (a) a.onfinish = a.oncancel = () => { el.style.overflow = ''; };
+  return a;
 }
 // A row of tiles (the pin's icons) to or from one bar the colour of a field, in the same box: the gaps
 // shut, the tiles square off and take the field's colour, and the icons fade. The row's own rounded
