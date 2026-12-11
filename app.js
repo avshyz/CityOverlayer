@@ -174,6 +174,18 @@ const CITIES = {
       { id: 'd12', label: 'District 12 only (old city, bazaar)', test: u => u.num === 12 },
     ],
   },
+  leipzig: {
+    // centred on the Markt, the square in front of the Old Town Hall
+    name: 'Leipzig', code: 'LEJ', country: 'Germany', center: [51.3406, 12.3747],
+    popNote: 'Residents on 31 Dec 2025 (Leipzig statistics office)',
+    presets: [
+      { id: 'all', label: 'All of Leipzig', test: () => true },
+      { id: 'mitte', label: 'Mitte district only', test: u => u.group === 'Mitte' },
+      // the Ortsteil inside the Promenadenring, the ring road that runs where the town walls stood
+      { id: 'zentrum', label: 'Zentrum only (the old town)', test: u => u.name === 'Zentrum' },
+    ],
+    listGroup: u => u.group,
+  },
 };
 
 // ---------- geometry (coordinates are [lng, lat]; a geom is a MultiPolygon array) ----------
@@ -497,7 +509,7 @@ function compute(role) {
   const area = geomArea(merged), built = Math.min(area, eff.reduce((s, e) => s + e.built, 0)), pop = eff.reduce((s, e) => s + e.pop, 0);
   V[role] = { c, sel, eff, merged, area, built, pop, bbox: merged.length ? bboxOf(merged) : c.bbox };
 }
-// Districts as drawn and named: Bezirke for Berlin, the units themselves elsewhere.
+// Districts as drawn and named: Bezirke for Berlin, Stadtbezirke for Leipzig, the units themselves elsewhere.
 function groupsOf(v) {
   const m = new Map();
   for (const e of v.eff) { if (!m.has(e.group)) m.set(e.group, []); m.get(e.group).push(e); }

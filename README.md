@@ -4,7 +4,7 @@ Lay one city over another at true scale and compare them: outlines, districts, a
 underneath, built-up area, population, and commutes or pinned places in each city.
 
 Cities: Berlin, Vienna, Tel Aviv (Gush Dan), Haifa, Ashdod, Weimar, Greifswald, Rehovot, Eshhar,
-Vancouver, Whistler, Jerusalem, Tehran.
+Vancouver, Whistler, Jerusalem, Tehran, Leipzig.
 
 **Live:** https://avshyz.github.io/CityOverlayer/
 
@@ -37,6 +37,7 @@ holds the old files never pairs a new page with an old script.
 ## Data
 
 - Boundaries: Geoportal Berlin (ALKIS Ortsteile, Umweltzone), Stadt Wien (data.wien.gv.at),
+  Stadt Leipzig (Ortsteile, geodienste.leipzig.de),
   City of Vancouver open data (local areas), the Jerusalem Transportation Master Plan Team
   (Jerusalem's neighbourhoods, ArcGIS Online), OCHA and Bimkom (the 1949 armistice line, for West
   Jerusalem), OpenStreetMap contributors (Israeli
@@ -51,7 +52,8 @@ holds the old files never pairs a new page with an old script.
   land use; there this overstates the built-up area (about 90% of the city), since open land that is not
   mapped, such as the slopes of the Alborz in the north, is counted as built.
 - Population: residents per district, from each city's statistics office or census, so the years differ:
-  Berlin's residents' register for 31 Dec 2025 (Amt für Statistik Berlin-Brandenburg, per Ortsteil); Statistik
+  Berlin's residents' register for 31 Dec 2025 (Amt für Statistik Berlin-Brandenburg, per Ortsteil); Leipzig's
+  residents' register for 31 Dec 2025 (Amt für Statistik und Wahlen, per Ortsteil); Statistik
   Austria for 1 Jan 2026 (Vienna's districts); Destatis for 31 Dec 2025 (Weimar, Greifswald); Israel's 2022
   census (Central Bureau of Statistics, via data.gov.il) for the Israeli cities and Jerusalem's statistical areas;
   Canada's 2021 census (Statistics Canada) for Vancouver, its neighbours and Whistler; Iran's 2016 census for

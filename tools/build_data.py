@@ -19,6 +19,7 @@ RAW_DIR must hold:
   jer_all.json           Jerusalem's neighbourhoods fitted to its municipal boundary (tools/fetch_jerusalem.py)
   jer_west.json          West Jerusalem, west of the 1949 armistice line (tools/fetch_jerusalem.py)
   tehran_districts.json  Tehran's 22 municipal districts, OSM admin boundaries (tools/fetch_tehran.py)
+  leipzig_ortsteile.json geodienste.leipzig.de WFS OpenData:ortsteil (EPSG:4326, GeoJSON)
   built.json             built-up km2 per district from OSM land use (tools/fetch_built.py), optional
   population.json        residents per district (tools/fetch_population.py), optional
   sea_<city>.json        ocean polygons from OpenFreeMap vector tiles (OSM data), for the coastal cities
@@ -309,3 +310,10 @@ if want("tehran"):
     tehran = build([{"id": f["properties"]["id"], "name": f["properties"]["name"], "num": f["properties"]["num"],
                      "group": f["properties"]["name"], "polys": polys_of(f["geometry"])} for f in load("tehran_districts.json")])
     write("tehran", {"units": tehran})
+
+# Leipzig: 63 Ortsteile grouped by Stadtbezirk; an Ortsteil's number starts with its Stadtbezirk's
+if want("leipzig"):
+    leipzig = build(sorted(({"id": "l" + f["properties"]["ot_nr"], "name": f["properties"]["ot_name"],
+                             "group": f["properties"]["sbz_name"], "polys": polys_of(f["geometry"])}
+                            for f in load("leipzig_ortsteile.json")), key=lambda u: u["id"]))
+    write("leipzig", {"units": leipzig})

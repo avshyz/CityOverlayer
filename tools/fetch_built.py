@@ -307,6 +307,7 @@ CITIES = {  # each loads only when its city is fetched, so RAW_DIR needs just th
     "vancouver": lambda: [(f["properties"]["id"], f["geometry"]) for f in load("van_all.json")],
     "jerusalem": lambda: [(f["properties"]["id"], f["geometry"]) for f in load("jer_all.json")],
     "tehran": lambda: [(f["properties"]["id"], f["geometry"]) for f in load("tehran_districts.json")],
+    "leipzig": lambda: [("l" + f["properties"]["ot_nr"], f["geometry"]) for f in load("leipzig_ortsteile.json")],
 }
 ONLY = sys.argv[3].split(",") if len(sys.argv) > 3 else list(CITIES)  # optional: just these cities
 # a city with a ring also gets "bi", its built-up land inside the ring: Berlin's S-Bahn ring, West Jerusalem

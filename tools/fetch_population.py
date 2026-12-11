@@ -19,7 +19,10 @@ Sources, and how a district's figure is made when the source's areas are not the
   vancouver, whistler  Statistics Canada, 2021 census. Vancouver's 22 local areas sum the census's
               dissemination areas (shapes from the BC government's open maps), each shared out by area
               overlap; the neighbouring municipalities and Whistler are census subdivisions.
-  tehran      Statistical Centre of Iran, 2016 census, per municipal district, as citypopulation.de lists it."""
+  tehran      Statistical Centre of Iran, 2016 census, per municipal district, as citypopulation.de lists it.
+  leipzig     Stadt Leipzig, Amt für Statistik und Wahlen: residents' register, 31 Dec 2025, per Ortsteil
+              (statistik.leipzig.de). A dozen residents are in no Ortsteil, so the sum is that much short of
+              the city's figure."""
 import csv, io, json, os, re, sys, html, urllib.parse, urllib.request
 from collections import defaultdict
 from shapely.geometry import shape, Point, MultiPolygon, Polygon
@@ -266,5 +269,14 @@ if want("tehran"):
         if len(cells) >= 6 and cells[1] == "Municipal District":
             res["th%02d" % int(cells[0])] = int(cells[5].replace(",", ""))  # columns: 1996, 2006, 2011, 2016
     put("tehran", res)
+
+# ---------- Leipzig ----------
+LEIPZIG = "https://statistik.leipzig.de/opendata/api/kdvalues?kategorie_nr=2&rubrik_nr=1&periode=y&format=csv"
+LEIPZIG_YEAR = "2025"  # a column per year, each as of 31 Dec
+if want("leipzig"):
+    names = {u["name"]: u["id"] for u in read_city("leipzig")[1]["units"]}
+    # a row per Ortsteil, Stadtbezirk and the city, for all residents and for men, women, Germans and foreigners
+    put("leipzig", {names[r["Gebiet"]]: int(r[LEIPZIG_YEAR]) for r in csv.DictReader(io.StringIO(fetch(LEIPZIG)))
+                    if r["Sachmerkmal"] == "Einwohner insgesamt" and r["Gebiet"] in names})
 
 json.dump(OUT, open(OUT_PATH, "w"), ensure_ascii=False, indent=1, sort_keys=True)
