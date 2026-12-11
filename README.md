@@ -43,7 +43,8 @@ holds the old files never pairs a new page with an old script.
 - Coastline and built-up land: OpenStreetMap data from OpenFreeMap vector tiles.
 - Built-up area is an estimate: land mapped as residential, commercial, industrial, retail,
   institutional or railway, minus mapped parks, woods and water. Eshhar has no such land use mapped, so
-  there the village area itself is counted, minus the same open land.
+  there the village area itself is counted, minus the same open land. Heritage sites are not taken as
+  open land, nor are Jerusalem's national parks: around its Old City they take in whole neighbourhoods.
 - Live services used by the page: OpenStreetMap and Esri map tiles, Photon and Nominatim for
   place search, routing.openstreetmap.de (OSRM) for routes.
 

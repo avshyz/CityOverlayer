@@ -9,7 +9,8 @@ and RAW_DIR/jer_west.json: West Jerusalem, the part of today's city on the Israe
 The two sources do not quite agree: parts of a few neighbourhoods lie outside the municipality (Kibbutz Ramat
 Rachel, the edge of Beit Hanina) and are dropped; land in no neighbourhood goes to the neighbourhood it shares
 the longest border with when it is a sliver, and otherwise into one "Open land" unit, mostly the western
-hills and forests. Every boundary is noded together first, so neighbours share their edges exactly."""
+hills and forests. The layer's "A-Ram" goes to its neighbour the same way: the town of A-Ram is outside the city,
+and what the layer has of it is a thin strip of the municipality along its edge. Every boundary is noded together first, so neighbours share their edges exactly."""
 import json, math, sys, urllib.request
 from shapely.geometry import shape, mapping, box, Point
 from shapely.ops import unary_union, polygonize, linemerge
@@ -20,6 +21,7 @@ LAYER = "https://services.arcgis.com/IYUfZFmrlf94i3k0/arcgis/rest/services/Neigh
 GREEN_LINE = "https://services5.arcgis.com/jT9QGg5EVnLcQqRI/arcgis/rest/services/GreenLine/FeatureServer/0"
 KM2 = 111.32 * math.cos(math.radians(31.78)) * 110.57   # km2 per square degree at Jerusalem's latitude
 OPEN_MIN_KM2 = 0.5                                       # smaller pieces of no neighbourhood are slivers
+MERGE = {"א-רם"}                                         # strips the layer names after a place outside the city
 
 # English names (the layer has Hebrew ones only); the Old City's four quarters are marked for its preset
 EN = {
@@ -83,16 +85,32 @@ for face in polygonize(lines):
     owner = next((n["id"] for n in nbhds if n["geom"].contains(pt)), None)
     (faces[owner] if owner else loose).append(face)
 
+
+
+def neighbour(part):
+    """The neighbourhood that shares the longest border with part, or None if it touches none."""
+    edge = part.boundary
+    shared = {uid: edge.intersection(unary_union(fs).buffer(1e-7)).length for uid, fs in faces.items() if fs}
+    best = max(shared, key=shared.get)
+    return best if shared[best] > 0 else None
+
+
+for n in [n for n in nbhds if n["he"] in MERGE]:
+    part = unary_union(faces.pop(n["id"]))
+    nbhds.remove(n)
+    best = neighbour(part)
+    assert best, "%s touches no neighbourhood" % n["name"]
+    faces[best].append(part)
+    print("%s (%.3f km2) goes to %s" % (n["name"], part.area * KM2, next(m["name"] for m in nbhds if m["id"] == best)))
+
 open_land = []
 gaps = unary_union(loose)
 for part in getattr(gaps, "geoms", [gaps]):
     if part.area * KM2 >= OPEN_MIN_KM2:
         open_land.append(part)
         continue
-    edge = part.boundary
-    shared = {uid: edge.intersection(unary_union(fs).buffer(1e-7)).length for uid, fs in faces.items() if fs}
-    best = max(shared, key=shared.get)
-    (faces[best] if shared[best] > 0 else open_land).append(part)
+    best = neighbour(part)
+    (faces[best] if best else open_land).append(part)
 
 feats = []
 for n in sorted(nbhds, key=lambda n: n["name"]):
