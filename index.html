@@ -37,7 +37,8 @@
   </div>
 
   <!-- the points of interest card: it grows out of the plus, which stays put in its corner.
-       The plus opens the dialog on a new pin; the dialog can turn it into a commute. -->
+       The plus opens the dialog on a new pin; the dialog can turn it into a commute. The eye beside
+       it takes the pins and commutes off the map and puts them back; script draws its icon. -->
   <div id="dock" class="hud">
     <div id="places" class="empty">
       <div id="places-top">
@@ -46,6 +47,7 @@
           <h2 data-fade>Points of interest</h2>
           <svg class="chev" data-fade viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </button>
+        <button id="poi-btn" class="icon-btn" data-fade aria-label="Show points of interest on the map" aria-pressed="true"></button>
         <button id="add-btn" class="fab primary" aria-label="Add a pin or a commute" data-tip="Add a pin or a commute" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
       </div>
       <div id="places-body" data-part hidden>

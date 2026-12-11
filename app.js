@@ -42,6 +42,8 @@ const HAIFA_TIER = { haifa: 'Haifa', krayot: 'The Krayot', ring: 'Nesher and Tir
 const ICON = {
   swap: '<svg viewBox="0 0 24 24"><path d="m21 16-4 4-4-4M17 20V4M3 8l4-4 4 4M7 4v16"/></svg>',
   pin: '<svg viewBox="0 0 24 24"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>',
+  eye: '<svg viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>',
+  eyeOff: '<svg viewBox="0 0 24 24"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>',
   x: '<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>',
   edit: '<svg viewBox="0 0 24 24"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>',
@@ -396,7 +398,7 @@ for (const [id, meta] of Object.entries(CITIES)) {
 // ---------- state ----------
 const saved = loadState();
 const state = Object.assign({
-  base: 'berlin', over: 'telaviv', detail: 'outline', street: true,
+  base: 'berlin', over: 'telaviv', detail: 'outline', street: true, pois: true,
   sel: {}, fill: 0.3, style: 'osm', ringPin: null, lock: false,
   anchor: null, rot: 0, commutes: [], pins: [], hinted: false, snap: true, noSnap: [], stat: 'area', cam: null,
 }, saved);
@@ -1189,7 +1191,7 @@ function updateTiles() {
 // Rings around the one pin picked in the list: those that fit the current zoom, labelled straight up
 // from the centre so the labels never pile up.
 const ringPin = () => {
-  const p = state.ringPin && pinById(state.ringPin);
+  const p = state.pois && state.ringPin && pinById(state.ringPin);
   return p && p.lat != null && roleOf(p.city) ? p : null;
 };
 function drawRings() {
@@ -1248,6 +1250,7 @@ const JOIN_HOLD = 1.6; // a joined pair lets go only this many times further out
 const FREE_KEY = /Mac|iP(hone|ad|od)/.test(navigator.platform) ? 'Option' : 'Alt';
 function spotsOf(role) {
   const cid = state[role], out = [];
+  if (!state.pois) return out; // hidden with the card's eye: nothing to snap to or to grab
   for (const p of state.pins) if (p.city === cid && p.lat != null) out.push(p);
   for (const c of state.commutes) if (c.city === cid) for (const end of ['from', 'to']) if (c[end]) out.push(c[end]);
   return out;
@@ -1415,7 +1418,9 @@ function drawPlaces() {
   chipsG.clearLayers();
   for (const role of ['base', 'over']) LAY[role].commute.g.clearLayers();
   const top = (role, html, cls, pt, opts) => addLabel(role, chipsG, html, cls, [pt], { map: mapT, conv: role === 'over', ...opts }, chipItems);
-  for (const c of state.commutes) {
+  // the card's eye hides them all on the map; the card still lists them
+  const commutes = state.pois ? state.commutes : [], pins = state.pois ? state.pins : [];
+  for (const c of commutes) {
     const role = roleOf(c.city);
     if (!role) continue;
     const lay = LAY[role], o = { renderer: lay.commute.r, interactive: false };
@@ -1433,7 +1438,7 @@ function drawPlaces() {
       top(role, `<b>${esc(commuteTitle(c))}</b><br>${esc(routeText(c))}`, 'chip', [m[1], m[0]], { rank: 9, must: true, offs: CHIP_OFFS });
     }
   }
-  for (const p of state.pins) {
+  for (const p of pins) {
     const role = roleOf(p.city);
     if (!role || p.lat == null) continue;
     top(role, PIN_ICONS[p.icon] || PIN_ICONS.pin, 'pinm', [p.lng, p.lat], { rank: 10, fixed: true, spot: p });
@@ -2035,18 +2040,41 @@ function rowHtml(x) {
 }
 function syncRingButtons() {
   for (const b of document.querySelectorAll('#items button.ring-btn')) {
-    const on = b.dataset.ring === state.ringPin;
+    const on = state.pois && b.dataset.ring === state.ringPin; // hidden with the pins: the button then brings both back
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', on);
     b.dataset.tip = on ? 'Hide distance rings' : 'Show distance rings';
   }
 }
 function toggleRings(id) {
-  state.ringPin = state.ringPin === id ? null : id; // picking one pin drops the rings of any other
-  syncRingButtons();
+  state.ringPin = state.pois && state.ringPin === id ? null : id; // picking one pin drops the rings of any other
+  if (!state.pois) { state.pois = true; drawPlaces(); } // rings go around a pin that shows
+  syncPois();
   drawRings();
   save();
 }
+// The eye in the card's header takes the pins and commutes off the map and puts them back; the card
+// keeps listing them, a little fainter. While they are hidden the overlay does not snap to them, and
+// saving one, or asking for a pin's rings, brings them all back.
+function syncPois() {
+  const b = $('#poi-btn'), on = !!state.pois;
+  if (b.dataset.on !== String(on)) b.innerHTML = on ? ICON.eye : ICON.eyeOff;
+  b.dataset.on = on;
+  b.setAttribute('aria-pressed', on);
+  b.dataset.tip = on ? 'Hide them on the map' : 'Show them on the map';
+  $('#places').classList.toggle('poi-off', !on);
+  syncRingButtons();
+}
+$('#poi-btn').addEventListener('click', e => {
+  const b = e.currentTarget;
+  state.pois = !state.pois;
+  syncPois();
+  play(b.firstChild, [{ transform: 'scale(0.5)', opacity: 0 }, { transform: 'none', opacity: 1 }], 260);
+  if (b.matches(':hover, :focus-visible')) showTip(b); // the tip now says what a second click does
+  drawRings();
+  drawPlaces();
+  save();
+});
 // The card is one surface that changes shape, the way Framer Motion's layout animations work: the
 // plus stays put in its corner and the card grows out of it. Its width and corners spring from the
 // old shape to the new one. A part that arrives (the list) opens to its height and fades in; a part that leaves fades out and closes, and stays laid out until it is gone, so nothing under it
@@ -2108,6 +2136,7 @@ function renderPlaces() {
   const rows = [...state.commutes, ...state.pins].filter(x => roleOf(x.city)).sort((x, y) => order(x) - order(y)); // others stay stored
   const empty = !rows.length, unfolded = placesOpen(), items = rows.map(rowHtml).join('');
   const sig = [empty, unfolded, items].join('\n');
+  syncPois();
   if (sig === placesSig) return; // called after every change and drag; most leave the card as it is
   const box = $('#places'), body = $('#places-body'), head = $('#places-head'), listWas = body.getClientRects().length > 0;
   morph(box, () => {
@@ -2372,6 +2401,7 @@ function saveEditor() {
     if (state.ringPin === x.id) state.ringPin = null;
   }
   draft = null;
+  state.pois = true; // what was just added or changed shows, even if the rest was hidden
   update();
   if (!x.icon && done(x) && !x.route && !x.token) routeCommute(x);
 }
