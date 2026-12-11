@@ -26,6 +26,14 @@ const TILES = {
   gray: { label: 'Light grey', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', max: 16, credit: 'Tiles © Esri' },
 };
 const MODE_LABEL = { car: 'Car', bike: 'Bike', foot: 'Walk', line: 'Line' };
+// The commute's travel modes, as icons in the dialog's title row; the label is the tooltip.
+const MODE_ICON = {
+  car: '<svg viewBox="0 0 24 24"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>',
+  bike: '<svg viewBox="0 0 24 24"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg>',
+  foot: '<svg viewBox="0 0 24 24"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/><path d="M16 17h4M4 13h4"/></svg>',
+  // two ends joined by a dotted straight line, as the map draws it
+  line: '<svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M8.5 15.5h.01M12 12h.01M15.5 8.5h.01"/></svg>',
+};
 const MODE_BY = { car: 'by car, no traffic', bike: 'by bike', foot: 'on foot', line: '' };
 const OSRM = { car: 'routed-car', bike: 'routed-bike', foot: 'routed-foot' };
 const TLV_INNER = new Set(['Ramat Gan', 'Givatayim', 'Bnei Brak', 'Holon', 'Bat Yam']);
@@ -1950,17 +1958,18 @@ function renderModal() {
   if (!x) return;
   const pin = !!x.icon, role = roleOf(x.city);
   // The badge, in the city's colour, sits beside the title it stands for.
-  const nameRow = (hint, label, icon) => `<div class="name-row"><span class="badge">${icon}</span>
-       <input type="search" class="field" data-field="name" placeholder="${hint}" aria-label="${label}" value="${esc(x.name || '')}" ${NOFILL}></div>`;
-  // A pin and a commute share a layout: the commute's mode takes the icons' place, its start takes the
-  // pin's place, and its destination fills the empty slot under it ("Add a destination").
+  // A commute's row ends with its mode: icon, title, then how you travel.
+  const nameRow = (hint, label, icon, end = '') => `<div class="name-row"><span class="badge">${icon}</span>
+       <input type="search" class="field" data-field="name" placeholder="${hint}" aria-label="${label}" value="${esc(x.name || '')}" ${NOFILL}>${end}</div>`;
+  const modeSeg = `<div class="seg icons" data-key="mode" data-k="mode" role="group" aria-label="How you travel">${Object.entries(MODE_LABEL).map(([k, l]) => `<button data-act="mode" data-mode="${k}" class="${k === x.mode ? 'on' : ''}" aria-label="${l}" data-tip="${l}">${MODE_ICON[k]}</button>`).join('')}</div>`;
+  // A pin and a commute share a layout: the commute's mode joins the title row, its start takes the
+  // pin's place under the icons, and its destination fills the empty slot under it ("Add a destination").
   const body = pin
     ? `${nameRow('What to call it, e.g. Home', 'Pin title', PIN_ICONS[x.icon] || PIN_ICONS.pin)}
        <div class="icon-grid" data-k="icons" role="group" aria-label="Icon">${Object.entries(PIN_ICONS).map(([k, svg]) => `<button data-act="icon" data-icon="${k}" class="${k === (x.icon || 'pin') ? 'on' : ''}" aria-label="${k}" data-tip="${k[0].toUpperCase() + k.slice(1)}">${svg}</button>`).join('')}</div>
        ${placeField(x, 'at', x.label || '', 'Where: search for a place', '', 'first')}
        <button class="add-to" data-act="to-commute" data-k="second" data-xf><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add a destination<small>makes it a commute</small></button>`
-    : `${nameRow('What to call it, e.g. Home to work', 'Commute title', ICON.route)}
-       <div class="ed-row" data-k="mode"><div class="seg" data-key="mode" role="group" aria-label="How you travel">${Object.entries(MODE_LABEL).map(([k, l]) => `<button data-act="mode" data-mode="${k}" class="${k === x.mode ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    : `${nameRow('e.g. Home to work', 'Commute title', ICON.route, modeSeg)}
        ${placeField(x, 'from', x.from ? x.from.label : '', 'From: search for a place', '<span class="mark from"></span>', 'first')}
        ${placeField(x, 'to', x.to ? x.to.label : '', 'To: search for a place', '<span class="mark to"></span>', 'second', true)}
        <div class="summary" data-k="summary">${summary(x)}</div>`;

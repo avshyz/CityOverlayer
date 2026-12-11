@@ -635,10 +635,14 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 .modal-head h2 { margin: 0 8px 0 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
 .modal-head .seg { min-width: 0; }
 .modal-head .icon-btn { margin-left: auto; }
-/* the badge is as tall as the title field beside it */
+/* the badge, and a commute's mode slider at the end, are as tall as the title field between them */
 .name-row { display: flex; gap: 6px; }
 .name-row .badge { width: 34px; height: 34px; border-radius: 8px; }
 .name-row .badge svg { width: 17px; height: 17px; }
+.name-row .field { flex: 1; min-width: 0; }
+.name-row .seg { flex: none; }
+.name-row .seg button { width: 30px; height: 30px; border-radius: 6px; }
+.name-row .seg button svg { width: 16px; height: 16px; }
 /* a row: the item, then (for a pin) the distance-rings button on the right, its icon in line with the chevron above */
 .item-row { display: flex; align-items: center; border-radius: 12px; transition: background 0.14s; }
 .item-row:hover { background: var(--soft); }
@@ -656,14 +660,12 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 .item-main b { display: block; font-size: 13.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .item-main small { display: block; font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .editor .field { background: var(--soft); }
-.ed-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
-.ed-row .seg:first-child { margin-right: auto; }
 .seg .dot { width: 8px; height: 8px; margin-right: 6px; vertical-align: 1px; }
 .dot.base { background: var(--a); }
 .dot.over { background: var(--b); }
-.ed-row .seg, .modal-head .seg { padding: 2px; border-radius: 8px; }
-.ed-row .seg .thumb, .modal-head .seg .thumb { top: 2px; bottom: 2px; border-radius: 6px; }
-.ed-row .seg button, .modal-head .seg button { height: 28px; padding: 0 8px; font-size: 12px; border-radius: 6px; }
+.name-row .seg, .modal-head .seg { padding: 2px; border-radius: 8px; }
+.name-row .seg .thumb, .modal-head .seg .thumb { top: 2px; bottom: 2px; border-radius: 6px; }
+.modal-head .seg button { height: 28px; padding: 0 8px; font-size: 12px; border-radius: 6px; }
 .icon-grid { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .icon-grid button { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: #eceff2; color: var(--ink-2); transition: background 0.14s, color 0.14s, transform 0.2s var(--spring); }
 .icon-grid button svg { width: 15px; height: 15px; }
