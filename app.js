@@ -1462,14 +1462,103 @@ const statOf = v => v[state.stat];
 const fmtNum = v => (v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString('en'));
 const fmtStat = v => (state.stat === 'pop' ? fmtPop(v) : fmtNum(v));
 const fmtRatio = r => (r < 10 ? r.toFixed(1) : String(Math.round(r)));
-// The size glyph has one square per city, both the same element scaled from the bottom-left corner.
-// The larger city's is full size and faint; the smaller city's is scaled to true relative area and
-// solid. They animate independently: one grows and fades while the other shrinks and firms up.
+// ---------- the size glyph ----------
+// The picture beside the equation, to true scale, always in the same 42px square so nothing beside it
+// moves. Area and built-up land are two squares, the smaller city's solid in the corner of the larger's
+// faint one; population is two people side by side, base on the left as in the cards, as large as fits.
+// There is one figure per role, so its colour never changes: when the larger city changes (a swap
+// included) the two cross, one growing and fading while the other shrinks and fills in.
+// The glyph element outlives the panel's re-renders, so each change eases on from what is on screen.
 const GLYPH_RGB = { base: '37, 99, 235', over: '234, 88, 12' };
-const glyphSquare = (role, big, side) => (big
-  ? { transform: 'translate(0px, 0px) scale(1)', backgroundColor: `rgba(${GLYPH_RGB[role]}, 0.14)`, zIndex: 0 }
-  : { transform: `translate(6px, -6px) scale(${(side / 42).toFixed(3)})`, backgroundColor: `rgba(${GLYPH_RGB[role]}, 1)`, zIndex: 1 });
-const cssText = o => Object.entries(o).map(([k, v]) => `${k.replace(/[A-Z]/g, m => '-' + m.toLowerCase())}:${v}`).join(';');
+const G = { size: 42, min: 4 / 42, gap: 4, personW: 32, personX: 5, personH: 41 };
+// A head waits until the shoulders have formed (headDelay) or stood up (headEnter), then pops on with a quick overshoot.
+const GDUR = { move: 520, paint: 320, morph: 380, head: 360, headDelay: 440, headOut: 180, enter: 560, enterLag: 90, headEnter: 300, exit: 200 };
+const POP = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
+const corners = (top, bottom) => ({ borderTopLeftRadius: top, borderTopRightRadius: top, borderBottomRightRadius: bottom, borderBottomLeftRadius: bottom });
+const SHAPE = { // each inside its figure's 42px box; a person is a head over rounded shoulders
+  square: { body: { left: '0px', top: '0px', width: '42px', height: '42px', ...corners('8px 8px', '8px 8px') }, head: { scale: '0' },
+            enter: 'translate(21px, 0px) scale(0.4) translate(-21px, 0px)', exit: 'translate(21px, 0px) scale(0.6) translate(-21px, 0px)' },
+  person: { body: { left: '5px', top: '20px', width: '32px', height: '22px', ...corners('16px 15px', '7px 7px') }, head: { scale: '1' },
+            enter: 'scale(1, 0)', exit: 'scale(1, 0.01)' }, // people stand up from the ground and sink back into it
+};
+const NO_HEAD = SHAPE.square.head; // heads grow and shrink with `scale`, a number: a transform to scale(0) would jump, not grow
+const px = n => +n.toFixed(2) + 'px';
+function glyphLayout(stat, bigRole, r) {
+  const s = Math.max(G.min, Math.sqrt(1 / r)), smallRole = bigRole === 'base' ? 'over' : 'base', figs = {};
+  if (stat !== 'pop') {
+    const inset = Math.min(5, 21 * (1 - s));
+    figs[bigRole] = { t: 'translate(0px, 0px) scale(1)', solid: false, z: 1 };
+    figs[smallRole] = { t: `translate(${px(inset)}, ${px(-inset)}) scale(${+s.toFixed(4)})`, solid: true, z: 2 };
+    return { shape: 'square', bigRole, figs };
+  }
+  // the larger person as big as fits beside the smaller one; the pair centred in the square
+  const big = Math.min(1, (G.size - G.gap) / (G.personW * (1 + s))), k = { [bigRole]: big, [smallRole]: big * s };
+  const lift = (G.size - G.personH * big) / 2;
+  let x = (G.size - G.personW * (k.base + k.over) - G.gap) / 2;
+  for (const role of ['base', 'over']) {
+    figs[role] = { t: `translate(${px(x - G.personX * k[role])}, ${px(-lift)}) scale(${+k[role].toFixed(4)})`, solid: true, z: 1 };
+    x += G.personW * k[role] + G.gap;
+  }
+  return { shape: 'person', bigRole, figs };
+}
+// Ease an element's style to `to` from wherever it is on screen now, mid-animation too.
+function tween(el, to, ms, easing = SNAP, delay = 0) {
+  const cs = getComputedStyle(el), from = {};
+  for (const k in to) from[k] = cs[k];
+  if (el.getAnimations) el.getAnimations().forEach(a => a.cancel());
+  Object.assign(el.style, to);
+  if (ms && !REDUCED && el.animate) el.animate([from, to], { duration: ms, easing, delay, fill: 'backwards' });
+}
+let glyphEl = null, glyphWas = null; // the glyph, and the layout it last moved to (null while hidden)
+function glyphNode() {
+  if (!glyphEl) {
+    glyphEl = document.createElement('span');
+    glyphEl.className = 'glyph';
+    glyphEl.innerHTML = ['base', 'over'].map(role => `<span class="fig ${role}"><i class="bd"></i><i class="hd"></i></span>`).join('');
+  }
+  return glyphEl;
+}
+// lay: glyphLayout(), or null for nothing to compare; tip: what it shows, in words.
+function drawGlyph(lay, tip, animate) {
+  const box = glyphNode(), was = glyphWas, d = animate ? GDUR : {};
+  glyphWas = lay;
+  if (lay) { box.setAttribute('role', 'img'); box.setAttribute('aria-label', tip); box.dataset.tip = tip; box.removeAttribute('aria-hidden'); }
+  else { box.removeAttribute('role'); box.removeAttribute('aria-label'); delete box.dataset.tip; box.setAttribute('aria-hidden', 'true'); }
+  if (JSON.stringify(lay) === JSON.stringify(was)) return; // nothing moved: leave any change in flight alone
+  for (const role of ['base', 'over']) {
+    const f = box.querySelector('.fig.' + role), bd = f.firstChild, hd = f.lastChild;
+    if (!lay) { // both shrink away together, a person's head just ahead of the shoulders
+      const person = was.shape === 'person';
+      if (person) tween(hd, NO_HEAD, d.headOut, 'ease-in');
+      tween(f, { transform: `${was.figs[role].t} ${SHAPE[was.shape].exit}`, opacity: '0' }, d.exit, 'ease-in', person && d.headOut ? d.headOut * 0.4 : 0);
+      continue;
+    }
+    const t = lay.figs[role], line = `rgb(${GLYPH_RGB[role]})`, shape = SHAPE[lay.shape];
+    const paint = { backgroundColor: t.solid ? line : `rgba(${GLYPH_RGB[role]}, 0.14)`, borderColor: line };
+    f.style.zIndex = t.z;
+    if (!was) { // the larger city's figure arrives first, the smaller one just after
+      const lag = role === lay.bigRole ? 0 : d.enterLag || 0;
+      tween(bd, { ...shape.body, ...paint }, 0);
+      tween(hd, { ...NO_HEAD, ...paint }, 0);
+      tween(hd, shape.head, d.head, POP, lag + d.headEnter); // a person's head pops on once the shoulders are up
+      if (f.getAnimations) f.getAnimations().forEach(a => a.cancel());
+      Object.assign(f.style, { transform: t.t, opacity: '1' });
+      if (d.enter && !REDUCED && f.animate) f.animate([{ transform: `${t.t} ${shape.enter}`, opacity: 0 }, { transform: t.t, opacity: 1 }], { duration: d.enter, easing: SPRING, delay: lag, fill: 'backwards' });
+      continue;
+    }
+    if (was.shape === lay.shape) {
+      tween(bd, { ...shape.body, ...paint }, d.paint, 'ease');
+      tween(hd, { ...shape.head, ...paint }, d.paint, 'ease');
+    } else if (lay.shape === 'person') { // the sides draw in to shoulders; a beat later the head pops on
+      tween(bd, { ...shape.body, ...paint }, d.morph, SNAP);
+      tween(hd, { ...shape.head, ...paint }, d.head, POP, d.headDelay);
+    } else { // the head sinks first, then the shoulders square off
+      tween(hd, { ...shape.head, ...paint }, d.headOut, 'ease-in');
+      tween(bd, { ...shape.body, ...paint }, d.morph, SNAP, d.headOut && d.headOut * 0.4);
+    }
+    tween(f, { transform: t.t, opacity: '1' }, d.move, SPRING);
+  }
+}
 // The city list is grouped by country, countries and their cities each in alphabetical order.
 const BY_COUNTRY = (() => {
   const m = new Map();
@@ -1480,7 +1569,7 @@ const BY_COUNTRY = (() => {
   return [...m];
 })();
 const cityOptions = sel => BY_COUNTRY.map(([country, cs]) => `<optgroup label="${country}">${cs.map(o => `<option value="${o.id}" ${o.id === sel ? 'selected' : ''}>${o.name}</option>`).join('')}</optgroup>`).join('');
-let lastHero = null, shown = null, lastStat = null;
+let shown = null, lastStat = null;
 function renderCities() {
   const a = V.base, b = V.over;
   // On a swap the two cards trade places and carry their numbers and labels with them; on any other
@@ -1510,23 +1599,15 @@ function renderCities() {
         <span class="km"${pop ? ` data-tip="${esc(c.popNote)}"` : ''}><span class="num">${fmtStat(statOf(v))}</span><small>${pop ? ' people' : ' km²'}<span class="built${state.stat === 'built' ? '' : ' off" aria-hidden="true'}"> built</span></small></span></div>
     </div>`;
   };
-  let eq = '<span class="note">Nothing to compare yet.</span>', glyph = '', squares = null, bigRole = '', r = 0;
+  let eq = '<span class="note">Nothing to compare yet.</span>', lay = null, tip = '', r = 0;
   if (statOf(a) > 0 && statOf(b) > 0) {
-    const [big, small] = statOf(a) >= statOf(b) ? [a, b] : [b, a], smallRole = big === a ? 'over' : 'base';
-    bigRole = big === a ? 'base' : 'over';
+    const [big, small] = statOf(a) >= statOf(b) ? [a, b] : [b, a], smallRole = big === a ? 'over' : 'base', bigRole = big === a ? 'base' : 'over';
     r = statOf(big) / statOf(small);
-    const side = Math.max(4, Math.round(30 * Math.sqrt(1 / r))); // the smaller city as a square inside the larger, to true area
-    squares = { base: glyphSquare('base', bigRole === 'base', side), over: glyphSquare('over', bigRole === 'over', side) };
-    const tip = state.stat === 'pop' ? `${small.c.name}'s population inside ${big.c.name}'s, to scale` : `${small.c.name} inside ${big.c.name}, drawn to scale`;
-    glyph = `<span class="glyph" role="img" aria-label="${tip}" data-tip="${tip}">${['base', 'over'].map(k => `<i class="${k}" style="${cssText(squares[k])}"></i>`).join('')}</span>`;
+    lay = glyphLayout(state.stat, bigRole, r);
+    tip = state.stat === 'pop' ? `${small.c.name}'s population beside ${big.c.name}'s, to scale` : `${small.c.name} inside ${big.c.name}, drawn to scale`;
     eq = `<b class="${bigRole}" data-flip="eq-${bigRole}">${big.c.name}</b> ${r < 1.05 ? '≈' : `= <strong><span class="num">${fmtRatio(r)}</span>×</strong>`} <b class="${smallRole}" data-flip="eq-${smallRole}">${small.c.name}</b>`;
   }
   setSeg($('#stat-seg'), btn => btn.dataset.stat === state.stat);
-  const sqNow = {}; // squares caught mid-animation by this re-render
-  for (const k of ['base', 'over']) {
-    const old = $(`#cities .glyph i.${k}`);
-    if (old && old.getAnimations().length) { const cs = getComputedStyle(old); sqNow[k] = { transform: cs.transform, backgroundColor: cs.backgroundColor, zIndex: cs.zIndex }; }
-  }
   const panel = $('#panel'), seen = !!$('#cities').dataset.seen, h0 = seen ? panel.offsetHeight : 0; // no growing-in on first load
   // A card whose new city has no slider lets the old one fade out where it stood (a swap carries it along instead).
   const oldSeg = {};
@@ -1535,8 +1616,12 @@ function renderCities() {
     if (seg) oldSeg[role] = { seg, top: seg.offsetTop };
   }
   // the two names are keyed by role, so when the larger city changes they trade places
-  flip($('#cities'), () => swapHtml($('#cities'), `<div class="hero">${glyph}<div class="eq">${eq}</div></div>
-    <div class="pair">${card('base')}<div class="divider"><button class="swap" data-act="swap" aria-label="Swap base and overlay" data-tip="Swap base and overlay">${ICON.swap}</button></div>${card('over')}</div>`));
+  flip($('#cities'), () => {
+    swapHtml($('#cities'), `<div class="hero"><span class="glyph-slot"></span><div class="eq">${eq}</div></div>
+    <div class="pair">${card('base')}<div class="divider"><button class="swap" data-act="swap" aria-label="Swap base and overlay" data-tip="Swap base and overlay">${ICON.swap}</button></div>${card('over')}</div>`);
+    $('#cities .glyph-slot').replaceWith(glyphNode()); // the same glyph as before, still where it was
+  });
+  drawGlyph(lay, tip, seen);
   grow(panel, h0);
 
   // numbers count, texts cross-fade, slider items come and go
@@ -1580,13 +1665,6 @@ function renderCities() {
   if (num) tweenNum(num, 'ratio', r, fmtRatio); else lastNum.delete('ratio');
 
   lastStat = state.stat;
-
-  // each square eases from where it is (mid-change if clicked again quickly) to its new size and opacity
-  for (const k of ['base', 'over']) {
-    const sq = $(`#cities .glyph i.${k}`), from = sqNow[k] || (lastHero && lastHero[k]);
-    if (sq && from && squares && cssText(from) !== cssText(squares[k])) play(sq, [from, squares[k]], 400, SNAP); // longer than the rest: the change is meant to be watched
-  }
-  lastHero = squares;
 }
 $('#stat-seg').addEventListener('click', e => {
   const b = e.target.closest('button[data-stat]');
