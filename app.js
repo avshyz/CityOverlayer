@@ -428,9 +428,11 @@ function resetAnchor() {
 }
 
 const defaultPreset = cid => CITIES[cid].presets[0].id;
+// A town that is one area has nothing to pick from or widen to: it gets no extent slider.
+const pickable = cid => city[cid].units.length > 1;
 function selState(cid) {
   const s = state.sel[cid];
-  return s && (s.preset === 'custom' || city[cid].presets.some(p => p.id === s.preset)) ? s : { preset: defaultPreset(cid) };
+  return s && ((s.preset === 'custom' && pickable(cid)) || city[cid].presets.some(p => p.id === s.preset)) ? s : { preset: defaultPreset(cid) };
 }
 function selectionOf(cid) {
   const c = city[cid], s = selState(cid);
@@ -1446,9 +1448,9 @@ function renderCities() {
     return `<div class="city ${role}" data-role="${role}" data-flip="card-${keyOf(role)}">
       <div class="city-top"><span class="role-ic" role="img" aria-label="${ROLE_NAME[role]}" data-tip="${ROLE_TIP[role]}">${ICON[role]}</span>
         <select class="sel name" data-act="city" aria-label="${ROLE_NAME[role]} city">${cityOptions(c.id)}</select>
-        <div class="seg icons" data-key="preset-${keyOf(role)}" role="group" aria-label="What counts as ${c.name}">
+        ${pickable(c.id) ? `<div class="seg icons" data-key="preset-${keyOf(role)}" role="group" aria-label="What counts as ${c.name}">
           <button data-act="edit" class="${custom ? 'on' : ''}" data-tip="Pick areas yourself" aria-label="Pick areas yourself">${ICON.edit}</button>
-          ${c.presets.map((p, i) => `<button data-act="preset" data-preset="${p.id}" class="${s.preset === p.id ? 'on' : ''}" data-tip="${esc(p.label)}, ${fmtKm2(p.area)}" aria-label="${esc(p.label)}">${extentIcon(i, c.presets.length)}</button>`).join('')}</div></div>
+          ${c.presets.map((p, i) => `<button data-act="preset" data-preset="${p.id}" class="${s.preset === p.id ? 'on' : ''}" data-tip="${esc(p.label)}, ${fmtKm2(p.area)}" aria-label="${esc(p.label)}">${extentIcon(i, c.presets.length)}</button>`).join('')}</div>` : ''}</div>
       <div class="city-sub">
         <span class="current" data-tip="${esc(current)}">${esc(current)}</span>
         <span class="km"><span class="num">${fmtNum(statOf(v))}</span><small> km²<span class="built${state.stat === 'built' ? '' : ' off" aria-hidden="true'}"> built</span></small></span></div>
@@ -1470,7 +1472,13 @@ function renderCities() {
     const old = $(`#cities .glyph i.${k}`);
     if (old && old.getAnimations().length) { const cs = getComputedStyle(old); sqNow[k] = { transform: cs.transform, backgroundColor: cs.backgroundColor, zIndex: cs.zIndex }; }
   }
-  const panel = $('#panel'), h0 = $('#cities').dataset.seen ? panel.offsetHeight : 0; // no growing-in on first load
+  const panel = $('#panel'), seen = !!$('#cities').dataset.seen, h0 = seen ? panel.offsetHeight : 0; // no growing-in on first load
+  // A card whose new city has no slider lets the old one fade out where it stood (a swap carries it along instead).
+  const oldSeg = {};
+  if (!swapped) for (const role of ['base', 'over']) {
+    const seg = $(`#cities .city.${role} .seg`);
+    if (seg) oldSeg[role] = { seg, top: seg.offsetTop };
+  }
   // the two names are keyed by role, so when the larger city changes they trade places
   flip($('#cities'), () => swapHtml($('#cities'), `<div class="hero">${glyph}<div class="eq">${eq}</div></div>
     <div class="pair">${card('base')}<div class="divider"><button class="swap" data-act="swap" aria-label="Swap base and overlay" data-tip="Swap base and overlay">${ICON.swap}</button></div>${card('over')}</div>`));
@@ -1478,9 +1486,21 @@ function renderCities() {
 
   // numbers count, texts cross-fade, slider items come and go
   for (const role of ['base', 'over']) {
-    const el = $(`#cities .city.${role}`), seg = el.querySelector('.seg');
+    const el = $(`#cities .city.${role}`), seg = el.querySelector('.seg'), was = oldSeg[role];
     el.dataset.flip = 'card-' + role; // back to plain keys after a swap
-    seg.dataset.key = 'preset-' + role;
+    if (seg) seg.dataset.key = 'preset-' + role;
+    if (!REDUCED && !swapped && seen && !seg !== !was) {
+      if (seg) play(seg, [{ opacity: 0, transform: 'scale(0.85)' }, { opacity: 1, transform: 'none' }], 300);
+      else {
+        const ghost = was.seg;
+        ghost.inert = true;
+        ghost.classList.add('leaving');
+        ghost.style.top = was.top + 'px';
+        el.querySelector('.city-top').appendChild(ghost);
+        play(ghost, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.85)' }], 200, 'ease-in');
+        setTimeout(() => ghost.remove(), 190);
+      }
+    }
     tweenNum(el.querySelector('.num'), 'km-' + role, statOf(V[role]), fmtNum);
     swapText(el.querySelector('.sel.name'), 'name-' + role, V[role].c.name);
     swapText(el.querySelector('.current'), 'current-' + role);
@@ -1492,7 +1512,7 @@ function renderCities() {
         ? [{ width: '0px', opacity: 0, easing: ease }, { width: w, opacity: 0, offset: 0.55 }, { width: w, opacity: 1 }]
         : [{ width: w, opacity: 1 }, { width: w, opacity: 0, offset: 0.4, easing: ease }, { width: '0px', opacity: 0 }], 300, 'linear');
     }
-    segItems(seg, 'preset-' + role);
+    if (seg) segItems(seg, 'preset-' + role); else lastCount.delete('preset-' + role);
   }
   const num = $('#cities .eq .num');
   if (num) tweenNum(num, 'ratio', r, fmtRatio); else lastNum.delete('ratio');

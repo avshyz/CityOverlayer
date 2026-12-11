@@ -503,7 +503,9 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 /* row 1: role icon, city name, extent slider; row 2: what the extent is, and its size */
 /* the name field matches the slider beside it: same height, same corner radius */
 .city-top .sel.name { flex: 0 1 auto; min-width: 0; height: 34px; border-radius: 10px; margin-left: -2px; field-sizing: content; }
-.city-top .seg { flex: none; margin-left: auto; } /* flush right, in line with the area figure below */
+.city-top .seg { flex: none; margin-left: auto; transform-origin: right center; } /* flush right, in line with the area figure below */
+/* the slider of the city just replaced, fading out where it stood while the card no longer has one */
+.city-top .seg.leaving { position: absolute; right: 0; pointer-events: none; }
 .city .seg.icons button { width: 30px; }
 .km { margin-left: auto; font-size: 18px; font-weight: 680; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .km small { display: inline-block; font-size: 12px; font-weight: 500; color: var(--ink-3); letter-spacing: 0; white-space: pre; }
