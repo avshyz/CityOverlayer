@@ -148,6 +148,9 @@ const CITIES = {
     name: 'Tehran', code: 'THR', country: 'Iran', center: [35.6857, 51.4216],
     presets: [
       { id: 'all', label: 'All of Tehran', test: () => true },
+      // the uptown districts at the foot of the Alborz: not nested in the others, a part of the city Tehranis name
+      { id: 'north', label: 'North Tehran (Districts 1–3)', test: u => u.num <= 3 },
+      { id: 'core', label: 'Districts 6, 7, 11 and 12', test: u => [6, 7, 11, 12].includes(u.num) },
       { id: 'd12', label: 'District 12 only (old city, bazaar)', test: u => u.num === 12 },
     ],
   },
@@ -1469,7 +1472,7 @@ function renderCities() {
         <select class="sel name" data-act="city" aria-label="${ROLE_NAME[role]} city">${cityOptions(c.id)}</select>
         ${pickable(c.id) ? `<div class="seg icons" data-key="preset-${keyOf(role)}" role="group" aria-label="What counts as ${c.name}">
           <button data-act="edit" class="${custom ? 'on' : ''}" data-tip="Pick areas yourself" aria-label="Pick areas yourself">${ICON.edit}</button>
-          ${c.presets.map((p, i) => `<button data-act="preset" data-preset="${p.id}" class="${s.preset === p.id ? 'on' : ''}" data-tip="${esc(p.label)}, ${fmtKm2(p.area)}" aria-label="${esc(p.label)}">${extentIcon(i, c.presets.length)}</button>`).join('')}</div>` : ''}</div>
+          ${c.presets.map((p, i) => `<button data-act="preset" data-preset="${p.id}" class="${s.preset === p.id ? 'on' : ''}" data-tip="${esc(p.label)}" aria-label="${esc(p.label)}">${extentIcon(i, c.presets.length)}</button>`).join('')}</div>` : ''}</div>
       <div class="city-sub">
         <span class="current" data-tip="${esc(current)}">${esc(current)}</span>
         <span class="km"><span class="num">${fmtNum(statOf(v))}</span><small> km²<span class="built${state.stat === 'built' ? '' : ' off" aria-hidden="true'}"> built</span></small></span></div>
