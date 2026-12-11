@@ -785,7 +785,7 @@ function glideOverlay(target, ms = 560) {
   const view = targetView(bothBounds()); // where the camera should end up
   state.anchor = keep;
   const place = ll => { state.anchor = { a: { lat: ll.lat, lng: ll.lng }, b: target.b }; syncSlaves(); followOverlay(); drawRings(); };
-  const finish = () => { place(L.latLng(target.a)); relabel(); renderPlaces(); save(); };
+  const finish = () => { place(L.latLng(target.a)); relabel(); markJoined(); renderPlaces(); save(); };
   if (REDUCED || document.hidden) { finish(); mapA.setView(view[0], view[1], { animate: false }); return; }
   glideTo(view[0], view[1], ms);
   const t0 = performance.now();
@@ -1056,6 +1056,53 @@ function midpoint(coords) { // [lat, lng] pairs; the point halfway along the lin
 function followOverlay() { // while the overlay is dragged
   for (const it of chipItems) if (it.conv) it.m.setLatLng(bToA(it.at || it.alts[0]));
 }
+
+// Joining places: pins and commute ends are the spots a person knows in each city. Dragging the
+// overlay so one of its spots comes near one of the base city's snaps the two together, and the
+// overlay is then anchored at that pair (so the distance rings centre on it too).
+const JOIN_PX = { fine: 16, coarse: 26 }; // reach on screen, per kind of pointer
+const JOIN_HOLD = 1.6; // a joined pair lets go only this many times further out, so it does not flicker
+const FREE_KEY = /Mac|iP(hone|ad|od)/.test(navigator.platform) ? 'Option' : 'Alt';
+function spotsOf(role) {
+  const cid = state[role], out = [];
+  for (const p of state.pins) if (p.city === cid && p.lat != null) out.push(p);
+  for (const c of state.commutes) if (c.city === cid) for (const end of ['from', 'to']) if (c[end]) out.push(c[end]);
+  return out;
+}
+const sameSpot = (p, q) => !!p && !!q && p.lat === q.lat && p.lng === q.lng;
+const joinKey = (a, b) => `${a.lat},${a.lng}|${b.lat},${b.lng}`;
+function joined() { // the anchor, when both of its ends are spots
+  const { a, b } = state.anchor;
+  return spotsOf('base').some(p => sameSpot(p, a)) && spotsOf('over').some(q => sameSpot(q, b)) ? state.anchor : null;
+}
+// With the overlay where it is now, the closest pair of spots within reach, or null.
+function nearestPair(reach, held) {
+  const A = spotsOf('base').map(p => ({ p, at: mapA.latLngToContainerPoint([p.lat, p.lng]) }));
+  let best = null;
+  if (!A.length) return null;
+  for (const q of spotsOf('over')) {
+    const at = mapA.latLngToContainerPoint(bToA([q.lat, q.lng]));
+    for (const a of A) {
+      const key = joinKey(a.p, q), d = a.at.distanceTo(at);
+      if (d <= (key === held ? reach * JOIN_HOLD : reach) && (!best || d < best.d)) best = { d, a: a.p, b: q, key };
+    }
+  }
+  return best;
+}
+// The two markers of a joined pair step apart a little, so both show: the base city's to the left.
+function markJoined() {
+  const j = joined();
+  for (const it of chipItems) {
+    const el = it.spot && it.m.getElement();
+    if (el) el.classList.toggle('joined', !!j && sameSpot(it.spot, it.conv ? j.b : j.a));
+  }
+}
+const fxG = L.layerGroup().addTo(mapT);
+function ripple(ll) {
+  if (REDUCED) return;
+  const m = L.marker(ll, { interactive: false, keyboard: false, zIndexOffset: -1000, icon: L.divIcon({ className: 'lbl ripple', html: '<span></span>', iconSize: [0, 0] }) }).addTo(fxG);
+  setTimeout(() => m.remove(), 700);
+}
 const CHIP_OFFS = [[0, 'u'], [0, 'd'], ['r', 0], ['l', 0], ['r', 'u'], ['l', 'u'], ['r', 'd'], ['l', 'd']];
 function drawPlaces() {
   chipItems = [];
@@ -1073,7 +1120,7 @@ function drawPlaces() {
       L.polyline(c.route.coords, { ...o, color: ROUTE[role], weight: 4.5, dashArray: dash, lineCap: dash && !c.route.straight ? 'butt' : 'round' }).addTo(lay.commute.g);
     }
     for (const [end, letter] of [['from', 'A'], ['to', 'B']]) {
-      if (c[end]) top(role, letter, 'end', [c[end].lng, c[end].lat], { rank: 10, fixed: true });
+      if (c[end]) top(role, letter, 'end', [c[end].lng, c[end].lat], { rank: 10, fixed: true, spot: c[end] });
     }
     if (c.route) {
       const m = midpoint(c.route.coords);
@@ -1083,10 +1130,11 @@ function drawPlaces() {
   for (const p of state.pins) {
     const role = roleOf(p.city);
     if (!role || p.lat == null) continue;
-    top(role, PIN_ICONS[p.icon] || PIN_ICONS.pin, 'pinm', [p.lng, p.lat], { rank: 10, fixed: true });
+    top(role, PIN_ICONS[p.icon] || PIN_ICONS.pin, 'pinm', [p.lng, p.lat], { rank: 10, fixed: true, spot: p });
     if (pinTitle(p) !== 'New pin') top(role, esc(pinTitle(p)), 'pinname', [p.lng, p.lat], { rank: 8, must: true, offs: [[0, 27], [0, -27], ['r', 0], ['l', 0]] });
   }
   relabel();
+  markJoined();
 }
 
 const drawnAs = { base: null, over: null }; // which city was last drawn in each role
@@ -1870,7 +1918,9 @@ const ptOf = e => { const r = stage.getBoundingClientRect(); return L.point(e.cl
 const lngLat = (role, pt) => { const a = mapA.containerPointToLatLng(pt), ll = role === 'base' ? a : aToB(a); return [ll.lng, ll.lat]; };
 function overHit(pt) {
   const p = lngLat('over', pt);
-  return inBox(p, V.over.bbox) && inGeom(p, V.over.merged);
+  if (inBox(p, V.over.bbox) && inGeom(p, V.over.merged)) return true;
+  // the overlay's pins and commute ends pick it up too, even where they lie outside its areas
+  return spotsOf('over').some(q => mapA.latLngToContainerPoint(bToA([q.lat, q.lng])).distanceTo(pt) <= 15);
 }
 function unitAt(role, pt) {
   const p = lngLat(role, pt);
@@ -2021,7 +2071,11 @@ stage.addEventListener('pointerdown', e => {
   if (!overHit(pt)) return;
   e.preventDefault();   // no compat mousedown, so Leaflet never starts a pan
   e.stopPropagation();
-  grab = { id: e.pointerId, x: e.clientX, y: e.clientY, pa: CRS.project(L.latLng(state.anchor.a)), moved: false };
+  const j = joined();
+  grab = {
+    id: e.pointerId, x: e.clientX, y: e.clientY, pa: CRS.project(L.latLng(state.anchor.a)), b: state.anchor.b, moved: false,
+    reach: JOIN_PX[e.pointerType === 'touch' ? 'coarse' : 'fine'], held: j ? joinKey(j.a, j.b) : null,
+  };
   try { stage.setPointerCapture(e.pointerId); } catch (err) { /* the pointer is already gone */ }
 }, true);
 // On touch screens Leaflet starts its own pan from touchstart, which a cancelled pointerdown does not
@@ -2041,10 +2095,26 @@ stage.addEventListener('pointermove', e => {
     stage.classList.add('grabbing');
     const res = EARTH / (256 * Math.pow(2, mapA.getZoom()));
     const ll = CRS.unproject(L.point(grab.pa.x + dx * res, grab.pa.y - dy * res));
-    state.anchor.a = { lat: ll.lat, lng: ll.lng };
+    state.anchor = { a: { lat: ll.lat, lng: ll.lng }, b: grab.b };
+    // Alt (Option on a Mac) drags past the spots without snapping
+    const pair = e.altKey ? null : nearestPair(grab.reach, grab.held);
+    if (pair) state.anchor = { a: { lat: pair.a.lat, lng: pair.a.lng }, b: { lat: pair.b.lat, lng: pair.b.lng } };
     syncSlaves();
     followOverlay();
     drawRings();
+    const key = pair ? pair.key : null;
+    if (key !== grab.held) {
+      grab.held = key;
+      markJoined();
+      if (pair) {
+        ripple([pair.a.lat, pair.a.lng]);
+        if (e.pointerType === 'touch' && navigator.vibrate) navigator.vibrate(8);
+        if (!state.joinHinted && e.pointerType === 'mouse') {
+          state.joinHinted = grab.hinting = true;
+          toast(`Pins snap together. Hold ${FREE_KEY} to drag past them.`, 4000);
+        }
+      }
+    }
     return;
   }
   const tip = $('#tip');
@@ -2071,7 +2141,7 @@ function endGrab(e) {
   setTimeout(() => { swallowClick = false; }, 80);
   if (g.moved) {
     checkCovered();
-    if (!state.hinted) { state.hinted = true; if (!pick) toast(null); }
+    if (!state.hinted) { state.hinted = true; if (!pick && !g.hinting) toast(null); }
     relabel();
     renderPlaces();
     save();
@@ -2082,14 +2152,17 @@ stage.addEventListener('pointercancel', endGrab);
 stage.addEventListener('click', e => { if (swallowClick) { e.stopPropagation(); swallowClick = false; } }, true);
 
 // Turning the overlay. deg is clockwise; q is a point of the overlay city ([lat, lng]) that stays where
-// it is on screen while the rest turns about it.
+// it is on screen while the rest turns about it. An overlay joined at a pair of spots turns about that
+// pair instead, so the two stay together: the anchor is then left exactly as it is.
 const wrapDeg = d => ((d % 360) + 540) % 360 - 180;
 function turnOverlay(deg, q) {
-  const p = CRS.project(bToA(q));
+  const p = CRS.project(bToA(q)), keep = joined();
   state.rot = Math.abs(wrapDeg(deg)) < 1e-6 ? 0 : wrapDeg(deg);
-  const t = xf(), e = CRS.project(L.latLng(q)).subtract(t.pb).divideBy(t.s);
-  const a = CRS.unproject(L.point(p.x - (e.x * t.cos + e.y * t.sin), p.y - (-e.x * t.sin + e.y * t.cos)));
-  state.anchor.a = { lat: a.lat, lng: a.lng };
+  if (!keep) {
+    const t = xf(), e = CRS.project(L.latLng(q)).subtract(t.pb).divideBy(t.s);
+    const a = CRS.unproject(L.point(p.x - (e.x * t.cos + e.y * t.sin), p.y - (-e.x * t.sin + e.y * t.cos)));
+    state.anchor.a = { lat: a.lat, lng: a.lng };
+  }
   turnMapB();
   syncSlaves();
   followOverlay();
@@ -2109,8 +2182,11 @@ function glideTurn(to, q, ms = 420) {
   };
   turning = requestAnimationFrame(step);
 }
-// The middle of the overlay's selected areas, which a turn back to north keeps in place.
+// The middle of the overlay's selected areas, which a turn back to north keeps in place; or, when the
+// overlay is joined at a pair of spots, that pair.
 function overMiddle() {
+  const j = joined();
+  if (j) return [j.b.lat, j.b.lng];
   const v = V.over, c = v.merged.length ? cityLabelPts(v)[0] : [(v.bbox[0] + v.bbox[2]) / 2, (v.bbox[1] + v.bbox[3]) / 2];
   return [c[1], c[0]];
 }
