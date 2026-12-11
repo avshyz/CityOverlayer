@@ -297,13 +297,15 @@ CITIES = {  # each loads only when its city is fetched, so RAW_DIR needs just th
     "whistler": lambda: [("wh1", f["geometry"]) for f in load("whistler.json")],
     "vancouver": lambda: [(f["properties"]["id"], f["geometry"]) for f in load("van_all.json")],
     "jerusalem": lambda: [(f["properties"]["id"], f["geometry"]) for f in load("jer_all.json")],
+    "tehran": lambda: [(f["properties"]["id"], f["geometry"]) for f in load("tehran_districts.json")],
 }
 ONLY = sys.argv[3].split(",") if len(sys.argv) > 3 else list(CITIES)  # optional: just these cities
 # a city with a ring also gets "bi", its built-up land inside the ring: Berlin's S-Bahn ring, West Jerusalem
 RINGS = {"berlin": "berlin_uz.json", "jerusalem": "jer_west.json"}
-# villages with no built land use mapped, only the village itself as an area: that area is taken as built
-# (minus the open land mapped inside it, as everywhere else)
-OUTLINE_BUILT = {"eshhar"}
+# places whose built land use is mostly not mapped: the whole area is taken as built (minus the open land mapped
+# inside it, as everywhere else). Eshhar is a village mapped only as an area; Tehran's housing is mapped as
+# neighbourhoods, not as residential land use, and there this overstates it, as its unmapped open land is counted.
+OUTLINE_BUILT = {"eshhar", "tehran"}
 
 BUILT_FILE, SHAPES_FILE = os.path.join(RAW, "built.json"), os.path.join(RAW, "built_shapes.json")
 out = json.load(open(BUILT_FILE)) if os.path.exists(BUILT_FILE) and len(ONLY) < len(CITIES) else {}

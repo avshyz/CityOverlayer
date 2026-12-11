@@ -18,6 +18,7 @@ RAW_DIR must hold:
   van_all.json           Vancouver's 22 local areas and its neighbouring municipalities (tools/fetch_vancouver.py)
   jer_all.json           Jerusalem's neighbourhoods fitted to its municipal boundary (tools/fetch_jerusalem.py)
   jer_west.json          West Jerusalem, west of the 1949 armistice line (tools/fetch_jerusalem.py)
+  tehran_districts.json  Tehran's 22 municipal districts, OSM admin boundaries (tools/fetch_tehran.py)
   built.json             built-up km2 per district from OSM land use (tools/fetch_built.py), optional
   sea_<city>.json        ocean polygons from OpenFreeMap vector tiles (OSM data), for the coastal cities
 
@@ -297,3 +298,9 @@ if want("jerusalem"):
                        for f in load("jer_all.json")])
     west = finish([{"polys": [[clean_ring(r) for r in poly] for f in load("jer_west.json") for poly in polys_of(f["geometry"])]}])[0]["g"]
     write("jerusalem", {"units": jerusalem, "ring": west})
+
+# Tehran: its 22 municipal districts (manteqe), numbered as the city numbers them
+if want("tehran"):
+    tehran = build([{"id": f["properties"]["id"], "name": f["properties"]["name"], "num": f["properties"]["num"],
+                     "group": f["properties"]["name"], "polys": polys_of(f["geometry"])} for f in load("tehran_districts.json")])
+    write("tehran", {"units": tehran})

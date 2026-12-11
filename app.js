@@ -143,6 +143,14 @@ const CITIES = {
       { id: 'oldcity', label: 'The Old City', test: u => u.tier === 'old' },
     ],
   },
+  tehran: {
+    // centred on Imam Khomeini (Toopkhaneh) Square, by the bazaar in the old city
+    name: 'Tehran', code: 'THR', country: 'Iran', center: [35.6857, 51.4216],
+    presets: [
+      { id: 'all', label: 'All of Tehran', test: () => true },
+      { id: 'd12', label: 'District 12 only (old city, bazaar)', test: u => u.num === 12 },
+    ],
+  },
 };
 
 // ---------- geometry (coordinates are [lng, lat]; a geom is a MultiPolygon array) ----------
