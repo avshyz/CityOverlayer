@@ -1611,24 +1611,28 @@ function renderModal() {
   const x = cur();
   if (!x) return;
   const pin = !!x.icon, role = roleOf(x.city);
+  // The badge, in the city's colour, sits beside the title it stands for.
+  const nameRow = (hint, label, icon) => `<div class="name-row"><span class="badge">${icon}</span>
+       <input type="search" class="field" data-field="name" placeholder="${hint}" aria-label="${label}" value="${esc(x.name || '')}" ${NOFILL}></div>`;
   const body = pin
-    ? `<input type="search" class="field" data-field="name" placeholder="What to call it, e.g. Home" aria-label="Pin title" value="${esc(x.name || '')}" ${NOFILL}>
+    ? `${nameRow('What to call it, e.g. Home', 'Pin title', PIN_ICONS[x.icon] || PIN_ICONS.pin)}
        <div class="icon-grid" role="group" aria-label="Icon">${Object.entries(PIN_ICONS).map(([k, svg]) => `<button data-act="icon" data-icon="${k}" class="${k === (x.icon || 'pin') ? 'on' : ''}" aria-label="${k}" data-tip="${k[0].toUpperCase() + k.slice(1)}">${svg}</button>`).join('')}</div>
-       <div class="ed-row">${citySeg(x)}</div>
        ${placeField(x, 'at', x.label || '', 'Where: search for a place', '')}`
-    : `<input type="search" class="field" data-field="name" placeholder="What to call it, e.g. Home to work" aria-label="Commute title" value="${esc(x.name || '')}" ${NOFILL}>
-       <div class="ed-row">${citySeg(x)}
-         <div class="seg" data-key="mode" role="group" aria-label="How you travel">${Object.entries(MODE_LABEL).map(([k, l]) => `<button data-act="mode" data-mode="${k}" class="${k === x.mode ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    : `${nameRow('What to call it, e.g. Home to work', 'Commute title', ICON.route)}
+       <div class="ed-row"><div class="seg" data-key="mode" role="group" aria-label="How you travel">${Object.entries(MODE_LABEL).map(([k, l]) => `<button data-act="mode" data-mode="${k}" class="${k === x.mode ? 'on' : ''}">${l}</button>`).join('')}</div></div>
        ${placeField(x, 'from', x.from ? x.from.label : '', 'From: search for a place', '<span class="mark from"></span>')}
        ${placeField(x, 'to', x.to ? x.to.label : '', 'To: search for a place', '<span class="mark to"></span>')}
        <div class="summary">${summary(x)}</div>`;
-  const modal = $('#modal');
+  const modal = $('#modal'), old = modal.querySelector('.badge'), from = old && getComputedStyle(old).backgroundColor;
   modal.className = role;
-  swapHtml(modal, `<div class="modal-head"><span class="badge">${pin ? PIN_ICONS[x.icon] || PIN_ICONS.pin : ICON.route}</span><h2>${pin ? 'Pin' : 'Commute'}</h2>
+  swapHtml(modal, `<div class="modal-head"><h2>${pin ? 'Pin' : 'Commute'}</h2>${citySeg(x)}
       <button class="icon-btn" data-act="cancel" aria-label="Cancel" data-tip="Cancel">${ICON.x}</button></div>
     <div class="editor">${body}
       <div class="ed-foot">${draft.isNew ? '' : '<button class="btn sm quiet" data-act="del">Remove</button>'}
         <span class="grow"></span><button class="btn sm" data-act="cancel">Cancel</button><button class="btn sm primary" data-act="save">Done</button></div></div>`);
+  // Switching city re-renders the dialog; the new badge fades over from the old city's colour.
+  const badge = modal.querySelector('.badge'), to = getComputedStyle(badge).backgroundColor;
+  if (from && from !== to) play(badge, [{ backgroundColor: from }, { backgroundColor: to }], 280, SNAP);
 }
 // The dialog steps aside while a point is being picked on the map or areas are being chosen.
 function syncModal() {
