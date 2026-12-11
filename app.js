@@ -150,7 +150,7 @@ const CITIES = {
       { id: 'all', label: 'All of Tehran', test: () => true },
       // the uptown districts at the foot of the Alborz: not nested in the others, a part of the city Tehranis name
       { id: 'north', label: 'North Tehran (Districts 1–3)', test: u => u.num <= 3 },
-      { id: 'core', label: 'Districts 6, 7, 11 and 12', test: u => [6, 7, 11, 12].includes(u.num) },
+      { id: 'core', label: 'Central Tehran (Districts 6, 7, 11, 12)', test: u => [6, 7, 11, 12].includes(u.num) },
       { id: 'd12', label: 'District 12 only (old city, bazaar)', test: u => u.num === 12 },
     ],
   },
