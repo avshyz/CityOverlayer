@@ -2960,12 +2960,23 @@ stage.addEventListener('touchend', e => { if (twist && e.touches.length < 2) end
 stage.addEventListener('touchcancel', () => endTwist(), { capture: true, passive: true });
 
 // The compass shows only while the overlay is turned. Its needle points to the overlay's north, and a
-// click turns the overlay back.
+// click turns the overlay back. It opens out of the zoom buttons when the overlay turns, and folds back
+// into them, fading, once it is back on north; either way it carries on from where it is if it turns around.
 function renderCompass() {
-  const b = $('#znorth'), deg = state.rot || 0, show = !!deg;
-  if (b.hidden === show) {
-    b.hidden = !show;
-    if (show) play(b, [{ height: '0px', opacity: 0 }, { height: '34px', opacity: 1 }], 300, SNAP);
+  const b = $('#znorth'), deg = state.rot || 0, show = !!deg, shown = !b.hidden && !b.dataset.leaving;
+  if (show !== shown) {
+    const cs = getComputedStyle(b), from = b.hidden ? { height: '0px', opacity: 0 } : { height: cs.height, opacity: cs.opacity };
+    b.getAnimations().forEach(a => a.cancel());
+    b.hidden = false;
+    if (show) {
+      delete b.dataset.leaving;
+      play(b, [from, { height: '34px', opacity: 1 }], 300, SNAP);
+    } else {
+      b.dataset.leaving = '1';
+      const gone = () => { if (b.dataset.leaving) { b.hidden = true; delete b.dataset.leaving; } };
+      const a = play(b, [from, { height: '0px', opacity: 0 }], 220, 'ease-in');
+      if (a) a.onfinish = gone; else gone();
+    }
   }
   if (!show) return;
   b.firstChild.style.transform = `rotate(${deg}deg)`;

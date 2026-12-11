@@ -122,6 +122,8 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 #zoomctl button.on, #zoomctl button.on:hover { background: var(--ink); color: #fff; }
 /* the compass is there only while the overlay is turned; the north half of its needle is the overlay's colour */
 #znorth svg path:first-child { fill: var(--b); stroke: var(--b); }
+#znorth { overflow: hidden; } /* the needle stays inside as the button opens and folds */
+#znorth[data-leaving] { pointer-events: none; }
 
 #credit { right: var(--gap); bottom: 8px; font-size: 10.5px; color: var(--ink-2); padding: 1px 6px; border-radius: 5px; background: rgba(255, 255, 255, 0.72); }
 
