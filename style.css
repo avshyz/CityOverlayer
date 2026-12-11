@@ -583,7 +583,9 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 /* The points of interest card grows out of the plus. With nothing added it is a pill: the list's icon,
    then the plus. The first pin or commute opens it into the list: it widens to the left and down, so
    the plus never moves; script springs the shape between states (see morph in app.js).
-   Everything lines up on two columns: icons over the rows' badges, titles over the rows' titles. */
+   Everything lines up on two columns: icons over the rows' badges, titles over the rows' titles.
+   With a list, the header spans the card like the rows under it and the plus sits on its right end,
+   so the chevron goes with the title: the right edge is the plus's alone. */
 #places {
   position: relative;
   flex: none;
@@ -593,9 +595,12 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
   max-height: 100%;
   padding: 4px;
 }
-#places.empty { width: 92px; border-radius: 24px; } /* the plus inset 4px all round, corners concentric with it */
+#places.empty, #places.collapsed { border-radius: 24px; } /* a pill: the plus inset 4px all round, corners concentric with it */
+#places.empty { width: 92px; }
 #places-top { flex: none; display: flex; align-items: center; gap: 4px; }
 #places-top .fab { margin-left: auto; } /* pinned to the right edge at every width the card passes through */
+#places:not(.empty) #places-top { gap: 0; }
+#places:not(.empty) #places-top .fab { margin-left: -40px; } /* over the header's right end, still at the right edge */
 #places-head {
   flex: 1 1 auto;
   min-width: 0;
@@ -603,21 +608,22 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
   align-items: center;
   gap: 8px;
   height: 40px;
-  padding: 0 8px 0 19px;
+  padding: 0 48px 0 19px; /* the right end is under the plus */
   overflow: hidden;
   border: 0;
-  border-radius: 10px;
+  border-radius: 12px 20px 20px 12px; /* the rows' corners on the left, round about the plus on the right */
   background: none;
   text-align: left;
   transition: background 0.14s, padding 0.5s var(--spring), border-radius 0.5s var(--spring);
 }
 @media (hover: hover) { #places-head:hover { background: var(--soft); } } /* a tap would leave it tinted */
 #places-head:focus-visible { outline-offset: -2px; }
-.empty #places-head { flex: 0 1 40px; padding-left: 12px; border-radius: 20px; } /* a circle the size of the plus; it gives way when the spring squeezes the pill */
+.collapsed #places-head { border-radius: 20px; }
+.empty #places-head { flex: 0 1 40px; padding: 0 8px 0 12px; border-radius: 20px; } /* a circle the size of the plus; it gives way when the spring squeezes the pill */
 #places-head h2 { min-width: 0; margin: 0; font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #places-head svg { flex: none; }
 #places-head .head-ic { margin-right: 9px; color: var(--ink-2); }
-#places-head .chev { margin-left: auto; color: var(--ink-3); transition: transform 0.4s var(--spring); }
+#places-head .chev { width: 14px; height: 14px; margin-left: -3px; color: var(--ink-3); transition: transform 0.4s var(--spring); }
 #places:not(.collapsed) #places-head .chev { transform: rotate(180deg); }
 /* the pill shows only the icon */
 #places.empty [data-fade] { display: none; }
@@ -652,7 +658,7 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 .name-row .seg { flex: none; }
 .name-row .seg button { width: 30px; height: 30px; border-radius: 6px; }
 .name-row .seg button svg { width: 16px; height: 16px; }
-/* a row: the item, then (for a pin) the distance-rings button on the right, its icon in line with the chevron above */
+/* a row: the item, then (for a pin) the distance-rings button on the right, its icon in line with the plus above */
 .item-row { display: flex; align-items: center; border-radius: 12px; transition: background 0.14s; }
 .item-row:hover { background: var(--soft); }
 .item-open { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 7px 8px; border: 0; border-radius: 12px; background: none; text-align: left; }
