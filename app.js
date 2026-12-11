@@ -148,8 +148,6 @@ const CITIES = {
     name: 'Tehran', code: 'THR', country: 'Iran', center: [35.6857, 51.4216],
     presets: [
       { id: 'all', label: 'All of Tehran', test: () => true },
-      // the uptown districts at the foot of the Alborz: not nested in the others, a part of the city Tehranis name
-      { id: 'north', label: 'North Tehran (Districts 1–3)', test: u => u.num <= 3 },
       // markaz-e shahr: the bazaar and old city up to Enghelab Street, which is these districts' northern edge
       { id: 'core', label: 'Central Tehran (Districts 11, 12)', test: u => u.num === 11 || u.num === 12 },
       { id: 'd12', label: 'District 12 only (old city, bazaar)', test: u => u.num === 12 },
