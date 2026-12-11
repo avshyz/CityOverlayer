@@ -123,6 +123,10 @@ const CITIES = {
     ],
     listGroup: u => (u.tier === 'city' ? 'City of Vancouver' : 'Neighbouring cities'),
   },
+  jerusalem: {
+    name: 'Jerusalem', center: [31.7820, 35.2196],
+    presets: [{ id: 'all', label: 'All of Jerusalem', test: () => true }],
+  },
 };
 
 // ---------- geometry (coordinates are [lng, lat]; a geom is a MultiPolygon array) ----------

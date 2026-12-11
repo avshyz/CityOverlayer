@@ -1,6 +1,6 @@
 """Build data/*.js from raw boundary downloads (stdlib only).
 
-Usage: python3 tools/build_data.py RAW_DIR
+Usage: python3 tools/build_data.py RAW_DIR [city,city]  (with cities, only those data/*.js are rebuilt)
 
 RAW_DIR must hold:
   berlin_ortsteile.json  gdi.berlin.de WFS alkis_ortsteile:ortsteile (EPSG:4326, GeoJSON)
@@ -13,6 +13,7 @@ RAW_DIR must hold:
   greifswald.json        OSM admin boundary of Greifswald
   rehovot.json           OSM admin boundary of Rehovot (the Rehovot feature of il_munis.json)
   van_all.json           Vancouver's 22 local areas and its neighbouring municipalities (tools/fetch_vancouver.py)
+  jerusalem.json         OSM admin boundary of Jerusalem (tools/fetch_boundary.py RAW_DIR jerusalem=1381350)
   built.json             built-up km2 per district from OSM land use (tools/fetch_built.py), optional
   sea_<city>.json        ocean polygons from OpenFreeMap vector tiles (OSM data), for the coastal cities
 
@@ -22,6 +23,8 @@ arcs at junctions and each arc is simplified once, so neighbours stay gap-free.
 import json, math, os, sys
 
 RAW = sys.argv[1]
+ONLY = sys.argv[2].split(",") if len(sys.argv) > 2 else None  # optional: just these cities
+want = lambda city: ONLY is None or city in ONLY
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
 TOL_M = 12.0
 
@@ -215,50 +218,64 @@ def sea(city):
 
 
 # Berlin: Ortsteile grouped by Bezirk, plus the S-Bahn ring (Umweltzone) polygon
-by_id = {}
-for f in load("berlin_ortsteile.json"):
-    p = f["properties"]
-    u = by_id.setdefault(p["sch"], {"id": "b" + p["sch"][6:], "name": p["nam"], "group": BEZIRKE[p["sch"][6:8]], "polys": []})
-    u["polys"].extend(polys_of(f["geometry"]))
-berlin = build(sorted(by_id.values(), key=lambda u: u["id"]))
-ring = finish([{"polys": [[clean_ring(r) for r in poly] for f in load("berlin_uz.json") for poly in polys_of(f["geometry"])]}])[0]["g"]
-write("berlin", {"units": berlin, "ring": ring})
+if want("berlin"):
+    by_id = {}
+    for f in load("berlin_ortsteile.json"):
+        p = f["properties"]
+        u = by_id.setdefault(p["sch"], {"id": "b" + p["sch"][6:], "name": p["nam"], "group": BEZIRKE[p["sch"][6:8]], "polys": []})
+        u["polys"].extend(polys_of(f["geometry"]))
+    berlin = build(sorted(by_id.values(), key=lambda u: u["id"]))
+    ring = finish([{"polys": [[clean_ring(r) for r in poly] for f in load("berlin_uz.json") for poly in polys_of(f["geometry"])]}])[0]["g"]
+    write("berlin", {"units": berlin, "ring": ring})
 
 # Vienna: 23 Bezirke
-vienna = build(sorted(({"id": "v%02d" % f["properties"]["BEZNR"], "name": f["properties"]["NAMEK"],
-                        "num": f["properties"]["BEZNR"], "group": f["properties"]["NAMEK"],
-                        "polys": polys_of(f["geometry"])} for f in load("vienna_bezirke.json")), key=lambda u: u["id"]))
-write("vienna", {"units": vienna})
+if want("vienna"):
+    vienna = build(sorted(({"id": "v%02d" % f["properties"]["BEZNR"], "name": f["properties"]["NAMEK"],
+                            "num": f["properties"]["BEZNR"], "group": f["properties"]["NAMEK"],
+                            "polys": polys_of(f["geometry"])} for f in load("vienna_bezirke.json")), key=lambda u: u["id"]))
+    write("vienna", {"units": vienna})
 
 # Tel Aviv / Gush Dan: municipalities
-telaviv = build([{"id": "t%d" % f["properties"]["osm_id"], "name": f["properties"]["name"],
-                  "he": f["properties"].get("name_he"), "group": f["properties"]["name"],
-                  "tier": f["properties"]["ring"], "polys": polys_of(f["geometry"])} for f in load("il_munis.json")])
-write("telaviv", {"units": telaviv, "sea": sea("telaviv")})
+if want("telaviv"):
+    telaviv = build([{"id": "t%d" % f["properties"]["osm_id"], "name": f["properties"]["name"],
+                      "he": f["properties"].get("name_he"), "group": f["properties"]["name"],
+                      "tier": f["properties"]["ring"], "polys": polys_of(f["geometry"])} for f in load("il_munis.json")])
+    write("telaviv", {"units": telaviv, "sea": sea("telaviv")})
 
 # Ashdod
-ashdod = build([{"id": "a1", "name": "Ashdod", "group": "Ashdod", "polys": polys_of(f["geometry"])} for f in load("ashdod_clean.json")])
-write("ashdod", {"units": ashdod, "sea": sea("ashdod")})
+if want("ashdod"):
+    ashdod = build([{"id": "a1", "name": "Ashdod", "group": "Ashdod", "polys": polys_of(f["geometry"])} for f in load("ashdod_clean.json")])
+    write("ashdod", {"units": ashdod, "sea": sea("ashdod")})
 
 # Haifa with the Krayot, Nesher and Tirat Carmel
-tier = lambda n: "haifa" if n == "Haifa" else "krayot" if n.startswith("Kiryat") else "ring"
-haifa = build([{"id": "h%d" % f["properties"]["osm_id"], "name": f["properties"]["name"], "group": f["properties"]["name"],
-                "tier": tier(f["properties"]["name"]), "polys": polys_of(f["geometry"])} for f in load("haifa_munis.json")])
-write("haifa", {"units": haifa, "sea": sea("haifa")})
+if want("haifa"):
+    tier = lambda n: "haifa" if n == "Haifa" else "krayot" if n.startswith("Kiryat") else "ring"
+    haifa = build([{"id": "h%d" % f["properties"]["osm_id"], "name": f["properties"]["name"], "group": f["properties"]["name"],
+                    "tier": tier(f["properties"]["name"]), "polys": polys_of(f["geometry"])} for f in load("haifa_munis.json")])
+    write("haifa", {"units": haifa, "sea": sea("haifa")})
 
 # Weimar
-weimar = build([{"id": "w1", "name": "Weimar", "group": "Weimar", "polys": polys_of(f["geometry"])} for f in load("weimar.json")])
-write("weimar", {"units": weimar})
+if want("weimar"):
+    weimar = build([{"id": "w1", "name": "Weimar", "group": "Weimar", "polys": polys_of(f["geometry"])} for f in load("weimar.json")])
+    write("weimar", {"units": weimar})
 
 # Greifswald (on the Baltic: the bay and the Bodden are cut out)
-greifswald = build([{"id": "g1", "name": "Greifswald", "group": "Greifswald", "polys": polys_of(f["geometry"])} for f in load("greifswald.json")])
-write("greifswald", {"units": greifswald, "sea": sea("greifswald")})
+if want("greifswald"):
+    greifswald = build([{"id": "g1", "name": "Greifswald", "group": "Greifswald", "polys": polys_of(f["geometry"])} for f in load("greifswald.json")])
+    write("greifswald", {"units": greifswald, "sea": sea("greifswald")})
 
 # Rehovot (also part of Gush Dan's outer ring; here as a city of its own)
-rehovot = build([{"id": "r1", "name": "Rehovot", "group": "Rehovot", "polys": polys_of(f["geometry"])} for f in load("rehovot.json")])
-write("rehovot", {"units": rehovot})
+if want("rehovot"):
+    rehovot = build([{"id": "r1", "name": "Rehovot", "group": "Rehovot", "polys": polys_of(f["geometry"])} for f in load("rehovot.json")])
+    write("rehovot", {"units": rehovot})
 
 # Vancouver: the city's 22 local areas, and the neighbouring municipalities for the wider extent
-vancouver = build([{"id": f["properties"]["id"], "name": f["properties"]["name"], "group": f["properties"]["name"],
-                    "tier": f["properties"]["tier"], "polys": polys_of(f["geometry"])} for f in load("van_all.json")])
-write("vancouver", {"units": vancouver, "sea": sea("vancouver")})
+if want("vancouver"):
+    vancouver = build([{"id": f["properties"]["id"], "name": f["properties"]["name"], "group": f["properties"]["name"],
+                        "tier": f["properties"]["tier"], "polys": polys_of(f["geometry"])} for f in load("van_all.json")])
+    write("vancouver", {"units": vancouver, "sea": sea("vancouver")})
+
+# Jerusalem (the municipality)
+if want("jerusalem"):
+    jerusalem = build([{"id": "j1", "name": "Jerusalem", "group": "Jerusalem", "polys": polys_of(f["geometry"])} for f in load("jerusalem.json")])
+    write("jerusalem", {"units": jerusalem})
