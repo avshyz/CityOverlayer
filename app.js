@@ -125,6 +125,14 @@ const CITIES = {
     ],
     listGroup: u => (u.tier === 'city' ? 'City of Vancouver' : 'Neighbouring cities'),
   },
+  jerusalem: {
+    name: 'Jerusalem', center: [31.7820, 35.2196],
+    presets: [
+      { id: 'all', label: 'All of Jerusalem', test: () => true },
+      { id: 'nbhd', label: 'Neighbourhoods, without open land', test: u => u.tier !== 'open' },
+      { id: 'oldcity', label: 'The Old City', test: u => u.tier === 'old' },
+    ],
+  },
 };
 
 // ---------- geometry (coordinates are [lng, lat]; a geom is a MultiPolygon array) ----------
@@ -1387,7 +1395,7 @@ function renderOptions() {
     + (state.street ? `<label class="opt"><span>Street map style</span><select class="sel" data-opt="style">${Object.entries(TILES).map(([k, t]) => `<option value="${k}" ${state.style === k ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>` : '')
     + sw('rings', 'Distance rings around the overlay centre')
     + '<div class="opt"><span>Overlay position</span><button class="btn sm" data-act="recenter">Re-centre</button></div>'
-    + '<p class="note">Routes come from OSRM (car, bike, walking; no public transport). Address search uses Photon and OpenStreetMap Nominatim. Boundaries: Geoportal Berlin, Stadt Wien (data.wien.gv.at), OpenStreetMap contributors.</p>';
+    + '<p class="note">Routes come from OSRM (car, bike, walking; no public transport). Address search uses Photon and OpenStreetMap Nominatim. Boundaries: Geoportal Berlin, Stadt Wien (data.wien.gv.at), City of Vancouver, Jerusalem Transportation Master Plan Team (neighbourhoods), OpenStreetMap contributors.</p>';
 }
 $('#opts').addEventListener('input', e => {
   const t = e.target, k = t.dataset.opt;

@@ -284,19 +284,20 @@ def polys_of(g): return [g["coordinates"]] if g["type"] == "Polygon" else g["coo
 def load(name): return json.load(open(os.path.join(RAW, name)))["features"]
 
 
-CITIES = {
-    "berlin": [("b" + f["properties"]["sch"][6:], f["geometry"]) for f in load("berlin_ortsteile.json")],
-    "vienna": [("v%02d" % f["properties"]["BEZNR"], f["geometry"]) for f in load("vienna_bezirke.json")],
-    "telaviv": [("t%d" % f["properties"]["osm_id"], f["geometry"]) for f in load("il_munis.json")],
-    "haifa": [("h%d" % f["properties"]["osm_id"], f["geometry"]) for f in load("haifa_munis.json")],
-    "ashdod": [("a1", f["geometry"]) for f in load("ashdod_clean.json")],
-    "weimar": [("w1", f["geometry"]) for f in load("weimar.json")],
-    "greifswald": [("g1", f["geometry"]) for f in load("greifswald.json")],
-    "rehovot": [("r1", f["geometry"]) for f in load("rehovot.json")],
-    "vancouver": [(f["properties"]["id"], f["geometry"]) for f in load("van_all.json")],
+CITIES = {  # each loads only when its city is fetched, so RAW_DIR needs just the files of the cities asked for
+    "berlin": lambda: [("b" + f["properties"]["sch"][6:], f["geometry"]) for f in load("berlin_ortsteile.json")],
+    "vienna": lambda: [("v%02d" % f["properties"]["BEZNR"], f["geometry"]) for f in load("vienna_bezirke.json")],
+    "telaviv": lambda: [("t%d" % f["properties"]["osm_id"], f["geometry"]) for f in load("il_munis.json")],
+    "haifa": lambda: [("h%d" % f["properties"]["osm_id"], f["geometry"]) for f in load("haifa_munis.json")],
+    "ashdod": lambda: [("a1", f["geometry"]) for f in load("ashdod_clean.json")],
+    "weimar": lambda: [("w1", f["geometry"]) for f in load("weimar.json")],
+    "greifswald": lambda: [("g1", f["geometry"]) for f in load("greifswald.json")],
+    "rehovot": lambda: [("r1", f["geometry"]) for f in load("rehovot.json")],
+    "vancouver": lambda: [(f["properties"]["id"], f["geometry"]) for f in load("van_all.json")],
+    "jerusalem": lambda: [(f["properties"]["id"], f["geometry"]) for f in load("jer_all.json")],
 }
 ONLY = sys.argv[3].split(",") if len(sys.argv) > 3 else list(CITIES)  # optional: just these cities
-RING = [poly for f in load("berlin_uz.json") for poly in polys_of(f["geometry"])]
+RING = [poly for f in load("berlin_uz.json") for poly in polys_of(f["geometry"])] if "berlin" in ONLY else []
 
 BUILT_FILE, SHAPES_FILE = os.path.join(RAW, "built.json"), os.path.join(RAW, "built_shapes.json")
 out = json.load(open(BUILT_FILE)) if os.path.exists(BUILT_FILE) and len(ONLY) < len(CITIES) else {}
@@ -304,6 +305,7 @@ out_shapes = json.load(open(SHAPES_FILE)) if os.path.exists(SHAPES_FILE) and len
 for city, units in CITIES.items():
     if city not in ONLY:
         continue
+    units = units()
     pts = [p for _, g in units for poly in polys_of(g) for p in poly[0]]
     x0, x1 = int(gx(min(p[0] for p in pts))) - 1, int(gx(max(p[0] for p in pts))) + 2
     y0, y1 = int(gy(max(p[1] for p in pts))) - 1, int(gy(min(p[1] for p in pts))) + 2

@@ -3,7 +3,8 @@
 Lay one city over another at true scale and compare them: outlines, districts, a street map
 underneath, built-up area, and commutes or pinned places in each city.
 
-Cities: Berlin, Vienna, Tel Aviv (Gush Dan), Haifa, Ashdod, Weimar.
+Cities: Berlin, Vienna, Tel Aviv (Gush Dan), Haifa, Ashdod, Weimar, Greifswald, Rehovot, Vancouver,
+Jerusalem.
 
 **Live:** https://avshyz.github.io/CityOverlayer/
 
@@ -20,7 +21,9 @@ then open http://localhost:8765.
 ## Data
 
 - Boundaries: Geoportal Berlin (ALKIS Ortsteile, Umweltzone), Stadt Wien (data.wien.gv.at),
-  OpenStreetMap contributors (Israeli municipalities, Weimar) via Nominatim.
+  City of Vancouver open data (local areas), the Jerusalem Transportation Master Plan Team
+  (Jerusalem's neighbourhoods, ArcGIS Online), OpenStreetMap contributors (Israeli
+  municipalities, Weimar, Greifswald, Vancouver's neighbours) via Nominatim.
 - Coastline and built-up land: OpenStreetMap data from OpenFreeMap vector tiles.
 - Built-up area is an estimate: land mapped as residential, commercial, industrial, retail,
   institutional or railway, minus mapped parks, woods and water.
@@ -28,4 +31,4 @@ then open http://localhost:8765.
   place search, routing.openstreetmap.de (OSRM) for routes.
 
 `tools/` holds the scripts that fetch the raw data and build `data/*.js`
-(`python3 tools/build_data.py RAW_DIR`).
+(`python3 tools/build_data.py RAW_DIR [city,city]`).
