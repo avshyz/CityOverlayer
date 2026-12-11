@@ -57,6 +57,7 @@ const ICON = {
   route: '<svg viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>',
   // a circle with its radius drawn out from the middle: distance rings around a pin
   rings: '<svg viewBox="0 0 24 24"><path d="M20.34 17.52a10 10 0 1 0-2.82 2.82"/><circle cx="19" cy="19" r="2"/><path d="m13.41 13.41 4.18 4.18"/><circle cx="12" cy="12" r="2"/></svg>',
+  info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>',
 };
 const PIN_ICONS = {
   pin: ICON.pin,
@@ -385,15 +386,15 @@ for (const [id, meta] of Object.entries(CITIES)) {
 const saved = loadState();
 const state = Object.assign({
   base: 'berlin', over: 'telaviv', detail: 'outline', street: true,
-  sel: {}, fill: 0.3, style: 'osm', rings: false, ringPin: null, lock: false,
-  anchor: null, rot: 0, commutes: [], pins: [], hinted: false, snap: true, snapSound: true, noSnap: [], stat: 'area', cam: null,
+  sel: {}, fill: 0.3, style: 'osm', ringPin: null, lock: false,
+  anchor: null, rot: 0, commutes: [], pins: [], hinted: false, snap: true, noSnap: [], stat: 'area', cam: null,
 }, saved);
 if (!Number.isFinite(state.rot)) state.rot = 0;
 if (saved.view) { // settings saved by the first version of this page
   state.detail = saved.view === 'districts' || (saved.view === 'map' && saved.mapDistricts) ? 'districts' : 'outline';
   state.street = saved.view === 'map';
 }
-for (const k of ['view', 'level', 'opacity', 'clip', 'mapDistricts']) delete state[k];
+for (const k of ['view', 'level', 'opacity', 'clip', 'mapDistricts', 'rings', 'snapSound']) delete state[k]; // options that are gone
 if (!city[state.base]) state.base = 'berlin';
 if (!city[state.over] || state.over === state.base) state.over = state.base === 'telaviv' ? 'berlin' : 'telaviv';
 if (!TILES[state.style]) state.style = 'osm';
@@ -938,26 +939,6 @@ mapA.on('moveend', () => {
   glideTo(mapA.containerPointToLatLng(mapA.getSize().divideBy(2).subtract(need)), mapA.getZoom(), 380);
 });
 
-// Overlay: slide it to a new placement (target is an { a, b } anchor pair) and refit the view as it goes.
-let drift = 0;
-function glideOverlay(target, ms = 560) {
-  cancelAnimationFrame(drift);
-  const now = bToA(target.b), from = CRS.project(now), to = CRS.project(L.latLng(target.a)), keep = state.anchor;
-  state.anchor = target;
-  const view = targetView(bothBounds()); // where the camera should end up
-  state.anchor = keep;
-  const place = ll => { state.anchor = { a: { lat: ll.lat, lng: ll.lng }, b: target.b }; syncSlaves(); followOverlay(); drawRings(); };
-  const finish = () => { place(L.latLng(target.a)); relabel(); markJoined(true); renderPlaces(); save(); };
-  if (REDUCED || document.hidden) { finish(); mapA.setView(view[0], view[1], { animate: false }); return; }
-  glideTo(view[0], view[1], ms);
-  const t0 = performance.now();
-  const step = t => {
-    const u = Math.min(1, (t - t0) / ms), k = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
-    if (u < 1) { place(CRS.unproject(L.point(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k))); drift = requestAnimationFrame(step); } else finish();
-  };
-  drift = requestAnimationFrame(step);
-}
-
 // ---------- drawing ----------
 const toLL = g => g.map(poly => poly.map(r => r.map(p => [p[1], p[0]])));
 const fmtNum = v => fmtFig('area', v);
@@ -1194,25 +1175,17 @@ function updateTiles() {
   $('#credit').textContent = state.street ? t.credit : 'Boundaries © OpenStreetMap contributors, Geoportal Berlin, Stadt Wien';
 }
 
-// Rings that fit the current zoom, labelled straight up from the centre so the labels never pile up:
-// around the overlay's centre (a map option) and around the one pin picked in the list.
+// Rings around the one pin picked in the list: those that fit the current zoom, labelled straight up
+// from the centre so the labels never pile up.
 const ringPin = () => {
   const p = state.ringPin && pinById(state.ringPin);
   return p && p.lat != null && roleOf(p.city) ? p : null;
 };
 function drawRings() {
   ringsG.clearLayers();
-  if (!ready) return;
-  const p = ringPin(), role = p && roleOf(p.city);
-  // a pin snapped to the other city sits on the overlay's centre: its own rings stand for both
-  const onAnchor = p && sameSpot(p, role === 'base' ? state.anchor.a : state.anchor.b);
-  if (state.rings && !onAnchor) {
-    const a = state.anchor.a;
-    ringLabel([a.lat, a.lng], 'cross', '+');
-    ringsAround(a, 1, { color: '#4a5360', opacity: 0.4 }, 'ring');
-  }
+  const p = ready && ringPin();
   if (!p) return;
-  if (role === 'base') ringsAround(p, 1, { color: ROUTE.base, opacity: 0.6 }, 'ring base');
+  if (roleOf(p.city) === 'base') ringsAround(p, 1, { color: ROUTE.base, opacity: 0.6 }, 'ring base');
   else {
     // The overlay is drawn true to scale, so its kilometre is drawn here at the length it has on screen
     // there: the base map's metres at this latitude differ from the overlay's at the pin's.
@@ -1258,7 +1231,7 @@ function followOverlay() { // while the overlay is dragged
 
 // Joining places: pins and commute ends are the spots a person knows in each city. Dragging the
 // overlay so one of its spots comes near one of the base city's snaps the two together, and the
-// overlay is then anchored at that pair (so the distance rings centre on it too).
+// overlay is then anchored at that pair.
 const JOIN_PX = { fine: 16, coarse: 26 }; // reach on screen, per kind of pointer
 const JOIN_HOLD = 1.6; // a joined pair lets go only this many times further out, so it does not flicker
 const FREE_KEY = /Mac|iP(hone|ad|od)/.test(navigator.platform) ? 'Option' : 'Alt';
@@ -1347,6 +1320,7 @@ const spotName = (role, s) => {
   const p = state.pins.find(x => x.city === state[role] && sameSpot(x, s));
   return p ? pinTitle(p) : first((s.label || '').trim() || 'that spot');
 };
+let drift = 0; // the slide's animation frame
 function keepApart() {
   const j = joined();
   if (!j) return;
@@ -1389,11 +1363,9 @@ function burst(ll, same) {
 }
 // And a pop to go with it, made on the spot with Web Audio: a quick rising tone over a short click
 // (a little higher for two of the same icon). Letting go makes a softer, falling one. Browsers let a
-// page make sound only once it has been pressed or typed in, which a drag is. The map options can
-// turn it off.
+// page make sound only once it has been pressed or typed in, which a drag is.
 let audio = null;
 function wakeAudio() {
-  if (!state.snapSound) return null;
   try {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
     if (audio.state === 'suspended') audio.resume();
@@ -1902,27 +1874,35 @@ function renderOptions() {
   $('#opts').innerHTML =
     `<label class="opt"><span>Overlay fill</span><input type="range" min="0" max="70" value="${Math.round(state.fill * 100)}" data-opt="fill"></label>`
     + (state.street ? `<label class="opt"><span>Street map style</span><select class="sel" data-opt="style">${Object.entries(TILES).map(([k, t]) => `<option value="${k}" ${state.style === k ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>` : '')
-    + sw('rings', 'Distance rings around the overlay centre')
     + sw('snap', 'Snap pins together when dragging')
-    + (state.snap ? sw('snapSound', 'Pop when they snap') : '')
-    + (state.snap && state.noSnap.length ? `<div class="opt"><span>${state.noSnap.length === 1 ? 'One pair' : state.noSnap.length + ' pairs'} kept apart</span><button class="btn sm" data-act="resnap">Allow again</button></div>` : '')
-    + '<div class="opt"><span>Overlay position</span><button class="btn sm" data-act="recenter">Re-centre</button></div>'
-    + '<p class="note">Routes come from OSRM (car, bike, walking; no public transport). Address search uses Photon and OpenStreetMap Nominatim. Boundaries: Geoportal Berlin, Stadt Wien (data.wien.gv.at), City of Vancouver, Jerusalem Transportation Master Plan Team (neighbourhoods), OCHA and Bimkom (the 1949 Green Line), OpenStreetMap contributors.</p>';
+    + (state.snap && state.noSnap.length ? `<div class="opt"><span>${state.noSnap.length === 1 ? 'One pair' : state.noSnap.length + ' pairs'} kept apart</span><button class="btn sm" data-act="resnap">Allow again</button></div>` : '');
 }
 $('#opts').addEventListener('input', e => {
   const t = e.target, k = t.dataset.opt;
   if (!k) return;
   if (k === 'fill') { state.fill = t.value / 100; drawRole('over'); relabel(); save(); return; }
-  if (k === 'snapSound') { state.snapSound = t.checked; save(); if (t.checked) pop(true); return; }
   state[k] = t.type === 'checkbox' ? t.checked : t.value;
   update();
 });
 $('#opts').addEventListener('click', e => {
-  if (e.target.closest('button[data-act="resnap"]')) { state.noSnap = []; renderOptions(); save(); return; }
-  if (!e.target.closest('button[data-act="recenter"]')) return;
-  const a = city[state.base].center, b = city[state.over].center;
-  glideOverlay({ a: { lat: a[0], lng: a[1] }, b: { lat: b[0], lng: b[1] } });
+  if (e.target.closest('button[data-act="resnap"]')) { state.noSnap = []; renderOptions(); save(); }
 });
+// Where the data comes from: folded away behind the i in the popover's corner, which opens it under
+// the options. Made here rather than in the page, so a cached copy of the page gets it too.
+$('#opts-pop h2').insertAdjacentHTML('afterend', `<button id="opts-info" class="icon-btn" aria-label="Data sources" data-tip="Data sources" aria-expanded="false" aria-controls="opts-note">${ICON.info}</button>`);
+$('#opts-pop').insertAdjacentHTML('beforeend', '<div id="opts-note"><div><p class="note">Routes come from OSRM (car, bike, walking; no public transport). Address search uses Photon and OpenStreetMap Nominatim. Boundaries: Geoportal Berlin, Stadt Wien (data.wien.gv.at), City of Vancouver, Jerusalem Transportation Master Plan Team (neighbourhoods), OCHA and Bimkom (the 1949 Green Line), OpenStreetMap contributors.</p></div></div>');
+function toggleSources(show = !$('#opts-note').classList.contains('open')) {
+  const btn = $('#opts-info'), note = $('#opts-note'), pop = $('#opts-pop');
+  note.classList.toggle('open', show);
+  btn.classList.toggle('on', show);
+  btn.setAttribute('aria-expanded', show);
+  if (!show) return;
+  lowerSheet(); // it is down already unless it came back up under the open popover
+  // on a short screen the popover scrolls: once the note has opened, bring it into view
+  const reveal = () => { if (note.classList.contains('open')) pop.scrollTo({ top: pop.scrollHeight, behavior: REDUCED ? 'auto' : 'smooth' }); };
+  if (REDUCED) reveal(); else note.addEventListener('transitionend', reveal, { once: true });
+}
+$('#opts-info').addEventListener('click', () => toggleSources());
 
 // ---------- commutes and pins: listed in a card that grows out of the plus, added and edited in a dialog ----------
 const commuteById = id => state.commutes.find(c => c.id === id);
@@ -2509,14 +2489,17 @@ function setPick(p) { // p: { place } for the item in the dialog, or null
 }
 
 // Map options: a popover growing from its button, up over the panel (on phones down over the card).
+// On a phone the sheet steps down out of the popover's way while it is open, then back up.
+function lowerSheet() {
+  if (sheet.root && sheet.detent === 2) { sheet.lowered = true; stepSheet(1); }
+}
 function toggleOpts(show = $('#opts-pop').hidden) {
   const pop = $('#opts-pop'), btn = $('#opts-btn');
   pop.hidden = !show;
   btn.setAttribute('aria-expanded', show);
-  // On a phone the sheet steps down out of the popover's way while it is open, then back up.
-  if (show && sheet.root && sheet.detent === 2) { sheet.lowered = true; stepSheet(1); }
+  if (show) lowerSheet();
   if (!show && sheet.lowered) { sheet.lowered = false; if (sheet.detent === 1) stepSheet(2); }
-  if (!show) return;
+  if (!show) { toggleSources(false); return; } // it opens next time with the sources folded away
   const p = pop.getBoundingClientRect(), b = btn.getBoundingClientRect();
   pop.style.transformOrigin = `${b.left + b.width / 2 - p.left}px ${b.top + b.height / 2 - p.top}px`;
 }
