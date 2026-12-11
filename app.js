@@ -1470,7 +1470,7 @@ const fmtRatio = r => (r < 10 ? r.toFixed(1) : String(Math.round(r)));
 // included) the two cross, one growing and fading while the other shrinks and fills in.
 // The glyph element outlives the panel's re-renders, so each change eases on from what is on screen.
 const GLYPH_RGB = { base: '37, 99, 235', over: '234, 88, 12' };
-const G = { size: 42, min: 4 / 42, gap: 4, personW: 32, personX: 5, personH: 41 };
+const G = { size: 42, min: 4 / 42, gap: 4, personW: 32, personX: 5, personH: 41, even: 1.3 };
 // A head waits until the shoulders have formed (headDelay) or stood up (headEnter), then pops on with a quick overshoot.
 const GDUR = { move: 520, paint: 320, morph: 380, head: 360, headDelay: 340, headOut: 180, enter: 560, enterLag: 90, headEnter: 240, exit: 200 };
 const POP = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
@@ -1486,6 +1486,11 @@ const px = n => +n.toFixed(2) + 'px';
 function glyphLayout(stat, bigRole, r) {
   const s = Math.max(G.min, Math.sqrt(1 / r)), smallRole = bigRole === 'base' ? 'over' : 'base', figs = {};
   if (stat !== 'pop') {
+    if (r < G.even) { // about the same size: the squares meet, and stripes in both colours cover them
+      figs[bigRole] = { t: 'translate(0px, 0px) scale(1)', solid: false, z: 1 };
+      figs[smallRole] = { t: 'translate(0px, 0px) scale(1)', solid: true, z: 2 };
+      return { shape: 'square', bigRole, figs, even: true };
+    }
     const inset = Math.min(5, 21 * (1 - s));
     figs[bigRole] = { t: 'translate(0px, 0px) scale(1)', solid: false, z: 1 };
     figs[smallRole] = { t: `translate(${px(inset)}, ${px(-inset)}) scale(${+s.toFixed(4)})`, solid: true, z: 2 };
@@ -1514,7 +1519,7 @@ function glyphNode() {
   if (!glyphEl) {
     glyphEl = document.createElement('span');
     glyphEl.className = 'glyph';
-    glyphEl.innerHTML = ['base', 'over'].map(role => `<span class="fig ${role}"><i class="bd"></i><i class="hd"></i></span>`).join('');
+    glyphEl.innerHTML = ['base', 'over'].map(role => `<span class="fig ${role}"><i class="bd"></i><i class="hd"></i></span>`).join('') + '<i class="even"></i>';
   }
   return glyphEl;
 }
@@ -1557,6 +1562,18 @@ function drawGlyph(lay, tip, animate) {
       tween(bd, { ...shape.body, ...paint }, d.morph, SNAP, d.headOut && d.headOut * 0.4);
     }
     tween(f, { transform: t.t, opacity: '1' }, d.move, SPRING);
+  }
+  // The striped square of two nearly equal cities lies over both figures. It fades in once the squares
+  // have met (from people, once they have squared off) and fades out before they part or fold into people.
+  const ev = box.querySelector('.even'), on = !!(lay && lay.even), wasOn = !!(was && was.even);
+  if (!lay) { if (wasOn) tween(ev, { transform: SHAPE.square.exit, opacity: '0' }, d.exit, 'ease-in'); }
+  else if (!was) {
+    if (ev.getAnimations) ev.getAnimations().forEach(a => a.cancel());
+    Object.assign(ev.style, { transform: 'none', opacity: on ? '1' : '0' });
+    if (on && d.enter && !REDUCED && ev.animate) ev.animate([{ transform: SHAPE.square.enter, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: d.enter, easing: SPRING, delay: d.enterLag, fill: 'backwards' });
+  } else if (on !== wasOn) {
+    if (on) tween(ev, { transform: 'none', opacity: '1' }, d.paint, 'ease-out', was.shape === 'person' ? d.headOut + d.morph * 0.5 : d.move * 0.25);
+    else tween(ev, { transform: 'none', opacity: '0' }, d.headOut, 'ease-in');
   }
 }
 // The city list is grouped by country, countries and their cities each in alphabetical order.
@@ -1604,7 +1621,8 @@ function renderCities() {
     const [big, small] = statOf(a) >= statOf(b) ? [a, b] : [b, a], smallRole = big === a ? 'over' : 'base', bigRole = big === a ? 'base' : 'over';
     r = statOf(big) / statOf(small);
     lay = glyphLayout(state.stat, bigRole, r);
-    tip = state.stat === 'pop' ? `${small.c.name}'s population beside ${big.c.name}'s, to scale` : `${small.c.name} inside ${big.c.name}, drawn to scale`;
+    tip = state.stat === 'pop' ? `${small.c.name}'s population beside ${big.c.name}'s, to scale`
+      : lay.even ? `${big.c.name} and ${small.c.name}, nearly the same size` : `${small.c.name} inside ${big.c.name}, drawn to scale`;
     eq = `<b class="${bigRole}" data-flip="eq-${bigRole}">${big.c.name}</b> ${r < 1.05 ? '≈' : `= <strong><span class="num">${fmtRatio(r)}</span>×</strong>`} <b class="${smallRole}" data-flip="eq-${smallRole}">${small.c.name}</b>`;
   }
   setSeg($('#stat-seg'), btn => btn.dataset.stat === state.stat);

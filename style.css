@@ -462,6 +462,8 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 .glyph .fig { position: absolute; left: 0; bottom: 0; width: 42px; height: 42px; transform-origin: 0 100%; opacity: 0; } /* hidden until there is something to compare */
 .glyph .fig i { position: absolute; display: block; border: 2px solid; }
 .glyph .fig .hd { left: 13px; top: 1px; width: 16px; height: 16px; border-radius: 50%; scale: 0; } /* grows in and out from its centre */
+/* two nearly equal cities: one square, striped in both colours, over the two figures */
+.glyph .even { position: absolute; left: 0; bottom: 0; z-index: 3; width: 42px; height: 42px; border-radius: 8px; transform-origin: 0 100%; opacity: 0; background: repeating-linear-gradient(-45deg, var(--a) 0 5px, var(--b) 5px 10px); }
 .pair .city { background: #fff; }
 .seg.icons button { width: 32px; padding: 0; display: grid; place-items: center; overflow: hidden; flex: none; }
 .seg.icons button.leaving { pointer-events: none; }
