@@ -120,13 +120,21 @@ const CITIES = {
   },
   weimar: {
     name: 'Weimar', code: 'WEI', country: 'Germany', center: [50.9795, 11.3297],
-    popNote: 'Residents on 31 Dec 2025 (Destatis)',
-    presets: [{ id: 'all', label: 'All of Weimar', test: () => true }],
+    popNote: 'Residents on 31 Dec 2025 (Destatis); the old town\'s share of them from the 2022 census',
+    presets: [
+      { id: 'all', label: 'All of Weimar', test: () => true },
+      // the ring is the old town inside the line of the medieval town wall (tools/fetch_altstadt.py)
+      { id: 'altstadt', label: 'Altstadt only', test: u => u.inRing },
+    ],
   },
   greifswald: {
     name: 'Greifswald', code: 'HGW', country: 'Germany', center: [54.0960, 13.3780],
-    popNote: 'Residents on 31 Dec 2025 (Destatis)',
-    presets: [{ id: 'all', label: 'All of Greifswald', test: () => true }],
+    popNote: 'Residents on 31 Dec 2025 (Destatis); the old town\'s share of them from the 2022 census',
+    presets: [
+      { id: 'all', label: 'All of Greifswald', test: () => true },
+      // the ring is the Stadtteil Innenstadt: the old town inside the ramparts, with the zoo and the station west of it
+      { id: 'altstadt', label: 'Altstadt only', test: u => u.inRing },
+    ],
   },
   rehovot: {
     name: 'Rehovot', code: 'REH', country: 'Israel', center: [31.8946, 34.8093],
@@ -301,8 +309,10 @@ function dissolve(key, geoms) {
   return out;
 }
 
-// Berlin only: cut each Ortsteil along the S-Bahn ring so "inside the ring" is exact.
+// Cut each unit along the city's ring so "inside the ring" is exact: Berlin's Ortsteile along the S-Bahn ring,
+// Jerusalem's neighbourhoods along the 1949 line, and Weimar and Greifswald, each one unit, around their old town.
 function splitByRing(units, ring, parents) {
+  const inside = geomArea(ring); // km² the ring encloses
   const tidy = g => round6(g.filter(p => {
     const a = ringArea(p[0]);
     if (a < 0.03) return false;
@@ -316,7 +326,8 @@ function splitByRing(units, ring, parents) {
       inn = tidy(pc.intersection(u.geom, ring));
       outer = tidy(pc.difference(u.geom, ring));
     } catch (e) { console.warn('ring split failed for', u.name, e); }
-    const ai = geomArea(inn), ao = geomArea(outer), min = Math.max(0.03, 0.015 * geomArea(u.geom));
+    // a part too small to count is a sliver where the ring grazes the unit; an old town is small beside its town, but all of it
+    const ai = geomArea(inn), ao = geomArea(outer), min = Math.max(0.03, 0.015 * Math.min(geomArea(u.geom), inside));
     if (ai < min) { out.push({ ...u, inRing: false }); continue; }
     if (ao < min) { out.push({ ...u, inRing: true }); continue; }
     const builtIn = Math.min(u.built, u.builtIn || 0);
@@ -478,9 +489,11 @@ function resetAnchor() {
 const defaultPreset = cid => CITIES[cid].presets[0].id;
 // A town that is one area has nothing to pick from or widen to: it gets no extent slider.
 const pickable = cid => city[cid].units.length > 1;
+// A town that is one area with its old town cut out of it has the slider, but still no areas to pick from.
+const hasAreas = cid => city[cid].picks.length > 1;
 function selState(cid) {
   const s = state.sel[cid];
-  return s && ((s.preset === 'custom' && pickable(cid)) || city[cid].presets.some(p => p.id === s.preset)) ? s : { preset: defaultPreset(cid) };
+  return s && ((s.preset === 'custom' && hasAreas(cid)) || city[cid].presets.some(p => p.id === s.preset)) ? s : { preset: defaultPreset(cid) };
 }
 function selectionOf(cid) {
   const c = city[cid], s = selState(cid);
@@ -1645,7 +1658,7 @@ function renderCities() {
       <div class="city-top"><span class="role-ic" role="img" aria-label="${ROLE_NAME[role]}" data-tip="${ROLE_TIP[role]}">${ICON[role]}</span>
         <select class="sel name" data-act="city" aria-label="${ROLE_NAME[role]} city">${cityOptions(c.id)}</select>
         ${pickable(c.id) ? `<div class="seg icons" data-key="preset-${keyOf(role)}" role="group" aria-label="What counts as ${c.name}">
-          <button data-act="edit" class="${custom ? 'on' : ''}" data-tip="Pick areas yourself" aria-label="Pick areas yourself">${ICON.edit}</button>
+          ${hasAreas(c.id) ? `<button data-act="edit" class="${custom ? 'on' : ''}" data-tip="Pick areas yourself" aria-label="Pick areas yourself">${ICON.edit}</button>` : ''}
           ${c.presets.map((p, i) => `<button data-act="preset" data-preset="${p.id}" class="${s.preset === p.id ? 'on' : ''}" data-tip="${esc(p.label)}" aria-label="${esc(p.label)}">${extentIcon(i, c.presets.length)}</button>`).join('')}</div>` : ''}</div>
       <div class="city-sub">
         <span class="current" data-tip="${esc(current)}">${esc(current)}</span>

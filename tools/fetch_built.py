@@ -310,8 +310,9 @@ CITIES = {  # each loads only when its city is fetched, so RAW_DIR needs just th
     "leipzig": lambda: [("l" + f["properties"]["ot_nr"], f["geometry"]) for f in load("leipzig_ortsteile.json")],
 }
 ONLY = sys.argv[3].split(",") if len(sys.argv) > 3 else list(CITIES)  # optional: just these cities
-# a city with a ring also gets "bi", its built-up land inside the ring: Berlin's S-Bahn ring, West Jerusalem
-RINGS = {"berlin": "berlin_uz.json", "jerusalem": "jer_west.json"}
+# a city with a ring also gets "bi", its built-up land inside the ring: Berlin's S-Bahn ring, West Jerusalem,
+# the old towns of Weimar and Greifswald
+RINGS = {"berlin": "berlin_uz.json", "jerusalem": "jer_west.json", "weimar": "weimar_altstadt.json", "greifswald": "greifswald_altstadt.json"}
 # places whose built land use is mostly not mapped: the whole area is taken as built (minus the open land mapped
 # inside it, as everywhere else). Eshhar is a village mapped only as an area; Tehran's housing is mapped as
 # neighbourhoods, not as residential land use, and there this overstates it, as its unmapped open land is counted.
