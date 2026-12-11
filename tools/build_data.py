@@ -13,6 +13,7 @@ RAW_DIR must hold:
   weimar.json            OSM admin boundary of Weimar
   greifswald.json        OSM admin boundary of Greifswald
   rehovot.json           OSM admin boundary of Rehovot (tools/fetch_il.py)
+  whistler.json          OSM admin boundary of the Resort Municipality of Whistler (tools/fetch_boundary.py)
   van_all.json           Vancouver's 22 local areas and its neighbouring municipalities (tools/fetch_vancouver.py)
   jer_all.json           Jerusalem's neighbourhoods fitted to its municipal boundary (tools/fetch_jerusalem.py)
   jer_west.json          West Jerusalem, west of the 1949 armistice line (tools/fetch_jerusalem.py)
@@ -270,6 +271,11 @@ if want("greifswald"):
 if want("rehovot"):
     rehovot = build([{"id": "r1", "name": "Rehovot", "group": "Rehovot", "polys": polys_of(f["geometry"])} for f in load("rehovot.json")])
     write("rehovot", {"units": rehovot})
+
+# Whistler, the Resort Municipality of Whistler in the Coast Mountains (inland)
+if want("whistler"):
+    whistler = build([{"id": "wh1", "name": "Whistler", "group": "Whistler", "polys": polys_of(f["geometry"])} for f in load("whistler.json")])
+    write("whistler", {"units": whistler})
 
 # Vancouver: the city's 22 local areas, and the neighbouring municipalities for the wider extent
 if want("vancouver"):

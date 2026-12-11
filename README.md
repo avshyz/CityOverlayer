@@ -4,7 +4,7 @@ Lay one city over another at true scale and compare them: outlines, districts, a
 underneath, built-up area, and commutes or pinned places in each city.
 
 Cities: Berlin, Vienna, Tel Aviv (Gush Dan), Haifa, Ashdod, Weimar, Greifswald, Rehovot, Vancouver,
-Jerusalem.
+Whistler, Jerusalem.
 
 **Live:** https://avshyz.github.io/CityOverlayer/
 
@@ -30,7 +30,7 @@ holds the old files never pairs a new page with an old script.
   City of Vancouver open data (local areas), the Jerusalem Transportation Master Plan Team
   (Jerusalem's neighbourhoods, ArcGIS Online), OCHA and Bimkom (the 1949 armistice line, for West
   Jerusalem), OpenStreetMap contributors (Israeli
-  municipalities, Weimar, Greifswald, Vancouver's neighbours) via Nominatim.
+  municipalities, Weimar, Greifswald, Whistler, Vancouver's neighbours) via Nominatim.
 - Coastline and built-up land: OpenStreetMap data from OpenFreeMap vector tiles.
 - Built-up area is an estimate: land mapped as residential, commercial, industrial, retail,
   institutional or railway, minus mapped parks, woods and water.

@@ -1,6 +1,6 @@
 """One OpenStreetMap admin boundary per city, looked up by relation id (Nominatim, one request per second).
 Usage: python3 fetch_boundary.py RAW_DIR city=relation_id [city=relation_id ...]
-  e.g. python3 fetch_boundary.py RAW jerusalem=1381350 rehovot=1246791 greifswald=62363
+  e.g. python3 fetch_boundary.py RAW jerusalem=1381350 rehovot=1246791 greifswald=62363 whistler=7858397
 Writes RAW_DIR/<city>.json, a FeatureCollection with the one boundary (props: name, name_he, osm_id)."""
 import json, sys, time, urllib.parse, urllib.request
 

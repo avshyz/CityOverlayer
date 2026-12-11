@@ -124,6 +124,10 @@ const CITIES = {
     ],
     listGroup: u => (u.tier === 'city' ? 'City of Vancouver' : 'Neighbouring cities'),
   },
+  whistler: {
+    name: 'Whistler', code: 'YWS', country: 'Canada', center: [50.1163, -122.9574],
+    presets: [{ id: 'all', label: 'All of Whistler', test: () => true }],
+  },
   jerusalem: {
     name: 'Jerusalem', code: 'JLM', country: 'Israel', center: [31.7820, 35.2196],
     presets: [

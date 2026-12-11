@@ -293,6 +293,7 @@ CITIES = {  # each loads only when its city is fetched, so RAW_DIR needs just th
     "weimar": lambda: [("w1", f["geometry"]) for f in load("weimar.json")],
     "greifswald": lambda: [("g1", f["geometry"]) for f in load("greifswald.json")],
     "rehovot": lambda: [("r1", f["geometry"]) for f in load("rehovot.json")],
+    "whistler": lambda: [("wh1", f["geometry"]) for f in load("whistler.json")],
     "vancouver": lambda: [(f["properties"]["id"], f["geometry"]) for f in load("van_all.json")],
     "jerusalem": lambda: [(f["properties"]["id"], f["geometry"]) for f in load("jer_all.json")],
 }
