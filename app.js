@@ -440,7 +440,7 @@ const roleOf = cid => (cid === state.base ? 'base' : cid === state.over ? 'over'
 // ---------- maps ----------
 const common = { zoomControl: false, attributionControl: false, zoomAnimation: false, fadeAnimation: false, markerZoomAnimation: false, boxZoom: false, keyboard: false };
 const slave = { ...common, zoomSnap: 0, minZoom: 0, maxZoom: 24, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, touchZoom: false };
-const mapA = L.map('mapA', { ...common, zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 100, minZoom: 7, maxZoom: 18 });
+const mapA = L.map('mapA', { ...common, zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 100, minZoom: 7, maxZoom: 18, doubleClickZoom: false });
 const mapB = L.map('mapB', slave);
 const mapT = L.map('mapT', slave);
 L.control.scale({ imperial: false, maxWidth: 120 }).addTo(mapT);
@@ -654,6 +654,25 @@ function glideTo(center, zoom, ms = 650) {
 }
 stage.addEventListener('pointerdown', stopGlide, true);
 stage.addEventListener('wheel', stopGlide, { capture: true, passive: true });
+// Zoom by dz levels about a point on screen, which stays put all the way.
+function zoomAround(pt, dz) {
+  stopGlide();
+  const z0 = mapA.getZoom(), z = Math.min(mapA.getMaxZoom(), Math.max(mapA.getMinZoom(), z0 + dz));
+  const z1 = state.street ? Math.round(z) : Math.round(z * 4) / 4;
+  if (Math.abs(z1 - z0) < 0.01) return;
+  const ll = mapA.containerPointToLatLng(pt), off = pt.subtract(mapA.getSize().divideBy(2));
+  const view = z => mapA.setView(mapA.unproject(mapA.project(ll, z).subtract(off), z), z, { animate: false });
+  if (REDUCED || document.hidden) { view(z1); return; }
+  gliding = true;
+  mapA.options.zoomSnap = 0;
+  const t0 = performance.now();
+  const step = now => {
+    const t = Math.min(1, (now - t0) / 280), k = 1 - Math.pow(1 - t, 3);
+    view(z0 + (z1 - z0) * k);
+    if (t < 1) flight = requestAnimationFrame(step); else stopGlide();
+  };
+  flight = requestAnimationFrame(step);
+}
 
 function targetView(bounds) {
   const pad = viewPadding(), tl = L.point(pad.paddingTopLeft), br = L.point(pad.paddingBottomRight);
@@ -1911,6 +1930,79 @@ function checkCovered() {
 }
 mapA.on('moveend', checkCovered);
 
+// Desktop: Shift and drag turns the overlay about its middle, like a dial. It works anywhere on the map,
+// so a small overlay can be turned from well outside it, with fine control.
+let dial = null;
+const canDial = e => e.shiftKey && e.pointerType !== 'touch' && !state.lock && !spaceDown && !pick && !e.target.closest('.hud');
+stage.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || !e.isPrimary || !canDial(e)) return;
+  e.preventDefault();   // no compat mousedown, so Leaflet never starts a pan
+  e.stopImmediatePropagation();
+  const q = overMiddle(), c = mapT.latLngToContainerPoint(bToA(q)), pt = ptOf(e);
+  cancelAnimationFrame(turning);
+  dial = { id: e.pointerId, q, c, last: Math.atan2(pt.y - c.y, pt.x - c.x) * 180 / Math.PI, moved: false };
+  try { stage.setPointerCapture(e.pointerId); } catch (err) { /* the pointer is already gone */ }
+  stage.classList.add('turning');
+}, true);
+stage.addEventListener('pointermove', e => {
+  if (!dial || e.pointerId !== dial.id) {
+    if (!grab && !dial) stage.classList.toggle('can-turn', canDial(e));
+    return;
+  }
+  e.stopImmediatePropagation();
+  const pt = ptOf(e), dx = pt.x - dial.c.x, dy = pt.y - dial.c.y;
+  if (Math.hypot(dx, dy) < 16) return; // too near the middle for a steady angle
+  const now = Math.atan2(dy, dx) * 180 / Math.PI, d = wrapDeg(now - dial.last);
+  dial.last = now;
+  if (!d) return;
+  dial.moved = true;
+  turnOverlay((state.rot || 0) + d, dial.q);
+}, true);
+function endDial(e) {
+  if (!dial || e.pointerId !== dial.id) return;
+  const d = dial;
+  dial = null;
+  stage.classList.remove('turning');
+  swallowClick = true; // the click that ends the drag must not pick an area or place a pin
+  setTimeout(() => { swallowClick = false; }, 80);
+  if (!d.moved) return;
+  if (state.rot && Math.abs(state.rot) < SNAP_NORTH) glideTurn(0, d.q, 200);
+  else { relabel(); renderPlaces(); checkCovered(); save(); }
+}
+stage.addEventListener('pointerup', endDial, true);
+stage.addEventListener('pointercancel', endDial, true);
+const shiftCursor = on => stage.classList.toggle('can-turn', on && !state.lock && !pick && stage.matches(':hover') && !document.querySelector('#stage .hud:hover'));
+document.addEventListener('keydown', e => { if (e.key === 'Shift' && !typing(e.target)) shiftCursor(true); });
+document.addEventListener('keyup', e => { if (e.key === 'Shift') shiftCursor(false); });
+window.addEventListener('blur', () => shiftCursor(false));
+
+// Double-click, or double-tap, zooms in a level about that point; with Shift a double-click zooms out.
+// It is done here rather than by Leaflet so that it works over the overlay too, whose touches never
+// reach the map. Two taps count as one double-tap when they are quick, short and close together.
+let tapAt = null, tapZoomed = 0;
+const taps = new Map(); // touch pointers down on the map: where and when they started
+stage.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'touch') return;
+  if (taps.size || e.target.closest('.hud')) { taps.clear(); tapAt = null; taps.set(e.pointerId, null); return; } // a second finger: no tap
+  taps.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), pick: !!pick });
+}, true);
+stage.addEventListener('pointerup', e => {
+  if (e.pointerType !== 'touch' || !taps.has(e.pointerId)) return;
+  const d = taps.get(e.pointerId), now = performance.now();
+  taps.delete(e.pointerId);
+  if (!d || d.pick || now - d.t > 300 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10) { tapAt = null; return; }
+  if (tapAt && now - tapAt.t < 320 && Math.hypot(e.clientX - tapAt.x, e.clientY - tapAt.y) < 32) {
+    tapAt = null;
+    tapZoomed = now;
+    zoomAround(ptOf(e), 1);
+  } else tapAt = { x: e.clientX, y: e.clientY, t: now };
+}, true);
+stage.addEventListener('pointercancel', e => { taps.delete(e.pointerId); }, true);
+stage.addEventListener('dblclick', e => {
+  if (e.target.closest('.hud') || performance.now() - tapZoomed < 600) return; // a double-tap was handled already
+  zoomAround(ptOf(e), e.shiftKey ? -1 : 1);
+});
+
 // Grabbing inside the overlay's outline moves the overlay instead of panning the map.
 let grab = null, swallowClick = false;
 stage.addEventListener('pointerdown', e => {
@@ -2144,6 +2236,6 @@ mapA.on('moveend', () => {
   camTimer = setTimeout(keep, 300);
 });
 for (const c of state.commutes) if (done(c) && !c.route) routeCommute(c);
-if (!state.hinted && !edit) toast(`Drag ${V.over.c.name} to move it across ${V.base.c.name}${matchMedia('(pointer: coarse)').matches ? '. Twist two fingers to turn it.' : ''}`, 30000);
+if (!state.hinted && !edit) toast(`Drag ${V.over.c.name} to move it across ${V.base.c.name}. ${matchMedia('(pointer: coarse)').matches ? 'Twist two fingers' : 'Shift-drag'} to turn it.`, 30000);
 window.cityOverlay = { mapA, mapB, mapT, state, V, city, builtShape, builtParts }; // handy in the console
 })();
