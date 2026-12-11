@@ -20,6 +20,7 @@ RAW_DIR must hold:
   jer_west.json          West Jerusalem, west of the 1949 armistice line (tools/fetch_jerusalem.py)
   tehran_districts.json  Tehran's 22 municipal districts, OSM admin boundaries (tools/fetch_tehran.py)
   built.json             built-up km2 per district from OSM land use (tools/fetch_built.py), optional
+  population.json        residents per district (tools/fetch_population.py), optional
   sea_<city>.json        ocean polygons from OpenFreeMap vector tiles (OSM data), for the coastal cities
 
 Simplification is topology-aware: borders shared by two districts are cut into
@@ -189,10 +190,14 @@ BUILT = json.load(open(BUILT_PATH)) if os.path.exists(BUILT_PATH) else {}
 SHAPES_PATH = os.path.join(RAW, "built_shapes.json")
 SHAPES = json.load(open(SHAPES_PATH)) if os.path.exists(SHAPES_PATH) else {}
 
+POP_PATH = os.path.join(RAW, "population.json")
+POP = json.load(open(POP_PATH)) if os.path.exists(POP_PATH) else {}
+
 
 def write(city, payload):
     for u in payload["units"]:  # b: built-up km2; bi: the part of it inside Berlin's S-Bahn ring
         u.update(BUILT.get(city, {}).get(u["id"], {}))
+        u.update(POP.get(city, {}).get(u["id"], {}))  # p: residents; pi: those inside the ring (tools/fetch_population.py)
     if SHAPES.get(city):  # built: the built-up land as coarse shapes, from tools/fetch_built.py
         payload["built"] = SHAPES[city]
     path = os.path.join(OUT, city + ".js")

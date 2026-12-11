@@ -66,6 +66,7 @@ const PIN_ICONS = {
 const CITIES = {
   berlin: {
     name: 'Berlin', code: 'BER', country: 'Germany', center: [52.5219, 13.4132],
+    popNote: 'Residents on 31 Dec 2025 (Berlin-Brandenburg statistics office)',
     presets: [
       { id: 'all', label: 'All of Berlin', test: () => true },
       { id: 'ring', label: 'Inside the S-Bahn ring', test: u => u.inRing },
@@ -75,6 +76,7 @@ const CITIES = {
   },
   vienna: {
     name: 'Vienna', code: 'VIE', country: 'Austria', center: [48.2085, 16.3731],
+    popNote: 'Residents on 1 Jan 2026 (Statistik Austria)',
     presets: [
       { id: 'all', label: 'All of Vienna', test: () => true },
       { id: 'inner', label: 'Inner districts (1–9)', test: u => u.num <= 9 },
@@ -84,6 +86,7 @@ const CITIES = {
   },
   telaviv: {
     name: 'Tel Aviv', code: 'TLV', country: 'Israel', center: [32.0779, 34.7741],
+    popNote: 'Residents in the 2022 census (Israel CBS)',
     presets: [
       { id: 'proper', label: 'Tel Aviv–Yafo proper', test: u => u.tier === 'tlv' },
       { id: 'inner', label: 'Tel Aviv + inner ring', test: u => u.tier === 'tlv' || TLV_INNER.has(u.name) },
@@ -94,6 +97,7 @@ const CITIES = {
   },
   haifa: {
     name: 'Haifa', code: 'HFA', country: 'Israel', center: [32.8184, 34.9988],
+    popNote: 'Residents in the 2022 census (Israel CBS)',
     presets: [
       { id: 'proper', label: 'Haifa proper', test: u => u.tier === 'haifa' },
       { id: 'krayot', label: 'Haifa + the Krayot', test: u => u.tier !== 'ring' },
@@ -103,26 +107,32 @@ const CITIES = {
   },
   ashdod: {
     name: 'Ashdod', code: 'ASH', country: 'Israel', center: [31.7925, 34.6455],
+    popNote: 'Residents in the 2022 census (Israel CBS)',
     presets: [{ id: 'all', label: 'All of Ashdod', test: () => true }],
   },
   weimar: {
     name: 'Weimar', code: 'WEI', country: 'Germany', center: [50.9795, 11.3297],
+    popNote: 'Residents on 31 Dec 2025 (Destatis)',
     presets: [{ id: 'all', label: 'All of Weimar', test: () => true }],
   },
   greifswald: {
     name: 'Greifswald', code: 'HGW', country: 'Germany', center: [54.0960, 13.3780],
+    popNote: 'Residents on 31 Dec 2025 (Destatis)',
     presets: [{ id: 'all', label: 'All of Greifswald', test: () => true }],
   },
   rehovot: {
     name: 'Rehovot', code: 'REH', country: 'Israel', center: [31.8946, 34.8093],
+    popNote: 'Residents in the 2022 census (Israel CBS)',
     presets: [{ id: 'all', label: 'All of Rehovot', test: () => true }],
   },
   eshhar: {
     name: 'Eshhar', code: 'ESR', country: 'Israel', center: [32.8851, 35.3002],
+    popNote: 'Residents in the 2022 census (Israel CBS)',
     presets: [{ id: 'all', label: 'All of Eshhar', test: () => true }],
   },
   vancouver: {
     name: 'Vancouver', code: 'YVR', country: 'Canada', center: [49.2827, -123.1207],
+    popNote: 'Residents in the 2021 census (Statistics Canada)',
     presets: [
       { id: 'proper', label: 'City of Vancouver', test: u => u.tier === 'city' },
       { id: 'downtown', label: 'Downtown & West End', test: u => u.name === 'Downtown' || u.name === 'West End' },
@@ -132,10 +142,12 @@ const CITIES = {
   },
   whistler: {
     name: 'Whistler', code: 'YWS', country: 'Canada', center: [50.1163, -122.9574],
+    popNote: 'Residents in the 2021 census (Statistics Canada)',
     presets: [{ id: 'all', label: 'All of Whistler', test: () => true }],
   },
   jerusalem: {
     name: 'Jerusalem', code: 'JLM', country: 'Israel', center: [31.7820, 35.2196],
+    popNote: 'Residents in the 2022 census (Israel CBS)',
     presets: [
       { id: 'all', label: 'All of Jerusalem', test: () => true },
       // the ring is the western city: the Israeli side of the 1949 armistice line (no-man's land and Mount Scopus not in it)
@@ -146,6 +158,7 @@ const CITIES = {
   tehran: {
     // centred on Imam Khomeini (Toopkhaneh) Square, by the bazaar in the old city
     name: 'Tehran', code: 'THR', country: 'Iran', center: [35.6857, 51.4216],
+    popNote: 'Residents in the 2016 census (Statistical Centre of Iran)',
     presets: [
       { id: 'all', label: 'All of Tehran', test: () => true },
       { id: 'd12', label: 'District 12 only (old city, bazaar)', test: u => u.num === 12 },
@@ -285,9 +298,11 @@ function splitByRing(units, ring, parents) {
     if (ai < min) { out.push({ ...u, inRing: false }); continue; }
     if (ao < min) { out.push({ ...u, inRing: true }); continue; }
     const builtIn = Math.min(u.built, u.builtIn || 0);
-    parents[u.id] = { geom: u.geom, kids: [u.id + 'i', u.id + 'o'], built: u.built };
-    out.push({ ...u, id: u.id + 'i', parent: u.id, part: 'in', inRing: true, geom: inn, built: builtIn });
-    out.push({ ...u, id: u.id + 'o', parent: u.id, part: 'out', inRing: false, geom: outer, built: u.built - builtIn });
+    // residents inside the ring come with the data; without them, they are taken to live where the built land is
+    const popIn = u.popIn != null ? Math.min(u.pop, u.popIn) : u.pop * (u.built ? builtIn / u.built : ai / (ai + ao));
+    parents[u.id] = { geom: u.geom, kids: [u.id + 'i', u.id + 'o'], built: u.built, pop: u.pop };
+    out.push({ ...u, id: u.id + 'i', parent: u.id, part: 'in', inRing: true, geom: inn, built: builtIn, pop: popIn });
+    out.push({ ...u, id: u.id + 'o', parent: u.id, part: 'out', inRing: false, geom: outer, built: u.built - builtIn, pop: u.pop - popIn });
   }
   return out;
 }
@@ -300,7 +315,7 @@ function picksOf(units, parents) {
     if (!p) { out.push({ ...u, ids: [u.id] }); continue; }
     if (seen.has(u.parent)) continue;
     seen.add(u.parent);
-    out.push({ id: u.parent, name: u.name, group: u.group, num: u.num, tier: u.tier, geom: p.geom, bbox: bboxOf(p.geom), area: geomArea(p.geom), ids: p.kids });
+    out.push({ id: u.parent, name: u.name, group: u.group, num: u.num, tier: u.tier, geom: p.geom, bbox: bboxOf(p.geom), area: geomArea(p.geom), pop: p.pop, ids: p.kids });
   }
   return out;
 }
@@ -324,7 +339,8 @@ const city = {};
 for (const [id, meta] of Object.entries(CITIES)) {
   const raw = window.CITY_DATA[id];
   // built: km² of built-up land (OSM land use minus mapped open space), from tools/fetch_built.py
-  let units = raw.units.map(u => ({ id: u.id, name: u.name, group: u.group, num: u.num, tier: u.tier, geom: u.g, built: u.b || 0, builtIn: u.bi }));
+  // pop: residents, from the city's statistics office or census (tools/fetch_population.py)
+  let units = raw.units.map(u => ({ id: u.id, name: u.name, group: u.group, num: u.num, tier: u.tier, geom: u.g, built: u.b || 0, builtIn: u.bi, pop: u.p || 0, popIn: u.pi }));
   const parents = {};
   if (raw.ring) units = splitByRing(units, raw.ring, parents);
   if (raw.sea) clipSea(units, raw.sea);
@@ -332,7 +348,10 @@ for (const [id, meta] of Object.entries(CITIES)) {
   const bbox = units.reduce((b, u) => [Math.min(b[0], u.bbox[0]), Math.min(b[1], u.bbox[1]), Math.max(b[2], u.bbox[2]), Math.max(b[3], u.bbox[3])],
     [Infinity, Infinity, -Infinity, -Infinity]);
   // presets ordered from the tightest definition of the city to the widest
-  const sized = meta.presets.map(p => ({ ...p, area: units.filter(p.test).reduce((sum, u) => sum + u.area, 0) })).sort((a, b) => a.area - b.area);
+  const sized = meta.presets.map(p => {
+    const us = units.filter(p.test);
+    return { ...p, area: us.reduce((sum, u) => sum + u.area, 0), pop: us.reduce((sum, u) => sum + u.pop, 0) };
+  }).sort((a, b) => a.area - b.area);
   const picks = picksOf(units, parents);
   city[id] = {
     id, unitText: u => u.name, ...meta, presets: sized,
@@ -362,12 +381,14 @@ if (!TILES[state.style]) state.style = 'osm';
 state.commutes = (state.commutes || []).filter(c => city[c.city]);
 state.pins = (state.pins || []).filter(p => city[p.city]);
 if (!Array.isArray(state.noSnap)) state.noSnap = [];
+const STATS = ['area', 'built', 'pop'];
+if (!STATS.includes(state.stat)) state.stat = 'area';
 
 // ---------- shareable links ----------
 // The address carries what makes a comparison: both cities, how much of each counts, and the
 // statistic compared. Opening such a link shows that comparison; everything else (commutes, pins,
 // view options) stays with each browser. For example:
-//   ?base=berlin&base_extent=ring&overlay=telaviv&overlay_extent=inner&stat=built
+//   ?base=berlin&base_extent=ring&overlay=telaviv&overlay_extent=inner&stat=built   (or stat=pop)
 // A custom pick lists its areas: base_extent=custom&base_areas=b0101.b0102i
 const LINK_ROLES = [['base', 'base'], ['over', 'overlay']];
 {
@@ -385,7 +406,7 @@ const LINK_ROLES = [['base', 'base'], ['over', 'overlay']];
       if (ext === 'custom') state.sel[cid] = { preset: 'custom', ids: (link.get(key + '_areas') || '').split(/[.,]/).filter(id => city[cid].byId.has(id)) };
       else if (ext && city[cid].presets.some(x => x.id === ext)) state.sel[cid] = { preset: ext };
     }
-    state.stat = link.get('stat') === 'built' ? 'built' : 'area'; // a link without stat compares area
+    state.stat = STATS.includes(link.get('stat')) ? link.get('stat') : 'area'; // a link without stat compares area
   }
 }
 function writeLink(s) {
@@ -397,7 +418,7 @@ function writeLink(s) {
     p.set(key + '_extent', ext);
     if (ext === 'custom') p.set(key + '_areas', (sel.ids || []).join('.'));
   }
-  if (s.stat === 'built') p.set('stat', 'built');
+  if (s.stat !== 'area') p.set('stat', s.stat);
   const q = '?' + p.toString();
   if (location.search !== q) try { history.replaceState(history.state, '', location.pathname + q + location.hash); } catch (e) { /* sandboxed frame */ }
 }
@@ -408,7 +429,7 @@ let edit = null;      // role whose areas are being picked
 let pickerWas = null; // what the picker started from: { cid, sel, cam }
 let pick = null;   // { id, place } commute end or pin being placed on the map
 let ready = false;
-const V = {};      // per role: { c, sel, eff, merged, area, bbox }
+const V = {};      // per role: { c, sel, eff, merged, area, built, pop, bbox }
 const labelItems = { base: [], over: [] };
 let chipItems = [];
 const hover = { role: null, id: null, layer: null };
@@ -456,18 +477,18 @@ function effective(c, sel) {
     if (!sel.has(u.id)) continue;
     const p = u.parent && c.parents[u.parent];
     if (p && p.kids.every(k => sel.has(k))) {
-      if (!done.has(u.parent)) { done.add(u.parent); out.push({ key: u.parent, group: u.group, geom: p.geom, built: p.built }); }
+      if (!done.has(u.parent)) { done.add(u.parent); out.push({ key: u.parent, group: u.group, geom: p.geom, built: p.built, pop: p.pop }); }
       continue;
     }
-    out.push({ key: u.id, group: u.group, geom: u.geom, built: u.built });
+    out.push({ key: u.id, group: u.group, geom: u.geom, built: u.built, pop: u.pop });
   }
   return out;
 }
 function compute(role) {
   const c = city[state[role]], sel = selectionOf(c.id), eff = effective(c, sel);
   const merged = dissolve(c.id + '|' + eff.map(e => e.key).join(','), eff.map(e => e.geom));
-  const area = geomArea(merged), built = Math.min(area, eff.reduce((s, e) => s + e.built, 0));
-  V[role] = { c, sel, eff, merged, area, built, bbox: merged.length ? bboxOf(merged) : c.bbox };
+  const area = geomArea(merged), built = Math.min(area, eff.reduce((s, e) => s + e.built, 0)), pop = eff.reduce((s, e) => s + e.pop, 0);
+  V[role] = { c, sel, eff, merged, area, built, pop, bbox: merged.length ? bboxOf(merged) : c.bbox };
 }
 // Districts as drawn and named: Bezirke for Berlin, the units themselves elsewhere.
 function groupsOf(v) {
@@ -897,6 +918,10 @@ function glideOverlay(target, ms = 560) {
 // ---------- drawing ----------
 const toLL = g => g.map(poly => poly.map(r => r.map(p => [p[1], p[0]])));
 const fmtKm2 = a => (a < 10 ? a.toFixed(1) : Math.round(a).toLocaleString('en')) + ' km²';
+// Residents, short enough for a label: 932, 65.6k, 228k, 3.91M
+const fmtPop = n => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 1 : 2) + 'M' : n >= 1e5 ? Math.round(n / 1e3) + 'k' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : Math.round(n).toLocaleString('en'));
+// A place's size in the statistic being compared; built-up land is shown against its total area elsewhere.
+const fmtSize = (x, built = x.area) => (state.stat === 'pop' ? fmtPop(x.pop) + ' people' : state.stat === 'built' ? fmtKm2(built) + ' built' : fmtKm2(x.area));
 const labelPts = new Map();
 function labelPt(key, geom) {
   if (!labelPts.has(key)) labelPts.set(key, visualCenter(geom));
@@ -1067,7 +1092,7 @@ function drawRole(role, recolor) {
       addLabel(role, lay.labels, hyph(g.name), '', [labelPt(g.key, g.geom)], { pri: g.area * (role === 'over' ? 2 : 1), rank: 1, km: Math.sqrt(g.area), fade: role === 'base' }, labelItems[role]);
     }
   } else if (role === 'over' || !state.street) { // the street map already names the base city
-    addLabel(role, lay.labels, `${esc(c.name)}<small>${fmtKm2(statOf(v))}${state.stat === 'built' ? ' built' : ''}</small>`, 'city', cityLabelPts(v), { rank: role === 'over' ? 4 : 3, avoidOver: role === 'base' }, labelItems[role]);
+    addLabel(role, lay.labels, `${esc(c.name)}<small>${fmtSize(v, v.built)}</small>`, 'city', cityLabelPts(v), { rank: role === 'over' ? 4 : 3, avoidOver: role === 'base' }, labelItems[role]);
   }
 }
 
@@ -1424,9 +1449,10 @@ function swapHtml(box, html) {
   });
 }
 
-// The statistic being compared: total area, or built-up land.
-const statOf = v => (state.stat === 'built' ? v.built : v.area);
+// The statistic being compared: total area, built-up land, or residents.
+const statOf = v => v[state.stat];
 const fmtNum = v => (v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString('en'));
+const fmtStat = v => (state.stat === 'pop' ? fmtPop(v) : fmtNum(v));
 const fmtRatio = r => (r < 10 ? r.toFixed(1) : String(Math.round(r)));
 // The size glyph has one square per city, both the same element scaled from the bottom-left corner.
 // The larger city's is full size and faint; the smaller city's is scaled to true relative area and
@@ -1464,15 +1490,16 @@ function renderCities() {
   const card = role => {
     const v = V[role], c = v.c, s = selState(c.id), custom = s.preset === 'custom';
     const current = custom ? `Custom, ${v.eff.length} ${v.eff.length === 1 ? 'area' : 'areas'}` : c.presets.find(p => p.id === s.preset).label;
+    const pop = state.stat === 'pop';
     return `<div class="city ${role}" data-role="${role}" data-flip="card-${keyOf(role)}">
       <div class="city-top"><span class="role-ic" role="img" aria-label="${ROLE_NAME[role]}" data-tip="${ROLE_TIP[role]}">${ICON[role]}</span>
         <select class="sel name" data-act="city" aria-label="${ROLE_NAME[role]} city">${cityOptions(c.id)}</select>
         ${pickable(c.id) ? `<div class="seg icons" data-key="preset-${keyOf(role)}" role="group" aria-label="What counts as ${c.name}">
           <button data-act="edit" class="${custom ? 'on' : ''}" data-tip="Pick areas yourself" aria-label="Pick areas yourself">${ICON.edit}</button>
-          ${c.presets.map((p, i) => `<button data-act="preset" data-preset="${p.id}" class="${s.preset === p.id ? 'on' : ''}" data-tip="${esc(p.label)}, ${fmtKm2(p.area)}" aria-label="${esc(p.label)}">${extentIcon(i, c.presets.length)}</button>`).join('')}</div>` : ''}</div>
+          ${c.presets.map((p, i) => `<button data-act="preset" data-preset="${p.id}" class="${s.preset === p.id ? 'on' : ''}" data-tip="${esc(p.label)}, ${pop ? fmtPop(p.pop) + ' people' : fmtKm2(p.area)}" aria-label="${esc(p.label)}">${extentIcon(i, c.presets.length)}</button>`).join('')}</div>` : ''}</div>
       <div class="city-sub">
         <span class="current" data-tip="${esc(current)}">${esc(current)}</span>
-        <span class="km"><span class="num">${fmtNum(statOf(v))}</span><small> km²<span class="built${state.stat === 'built' ? '' : ' off" aria-hidden="true'}"> built</span></small></span></div>
+        <span class="km"${pop ? ` data-tip="${esc(c.popNote)}"` : ''}><span class="num">${fmtStat(statOf(v))}</span><small>${pop ? ' people' : ' km²'}<span class="built${state.stat === 'built' ? '' : ' off" aria-hidden="true'}"> built</span></small></span></div>
     </div>`;
   };
   let eq = '<span class="note">Nothing to compare yet.</span>', glyph = '', squares = null, bigRole = '', r = 0;
@@ -1482,7 +1509,8 @@ function renderCities() {
     r = statOf(big) / statOf(small);
     const side = Math.max(4, Math.round(30 * Math.sqrt(1 / r))); // the smaller city as a square inside the larger, to true area
     squares = { base: glyphSquare('base', bigRole === 'base', side), over: glyphSquare('over', bigRole === 'over', side) };
-    glyph = `<span class="glyph" role="img" aria-label="${small.c.name} inside ${big.c.name}, to scale" data-tip="${small.c.name} inside ${big.c.name}, drawn to scale">${['base', 'over'].map(k => `<i class="${k}" style="${cssText(squares[k])}"></i>`).join('')}</span>`;
+    const tip = state.stat === 'pop' ? `${small.c.name}'s population inside ${big.c.name}'s, to scale` : `${small.c.name} inside ${big.c.name}, drawn to scale`;
+    glyph = `<span class="glyph" role="img" aria-label="${tip}" data-tip="${tip}">${['base', 'over'].map(k => `<i class="${k}" style="${cssText(squares[k])}"></i>`).join('')}</span>`;
     eq = `<b class="${bigRole}" data-flip="eq-${bigRole}">${big.c.name}</b> ${r < 1.05 ? '≈' : `= <strong><span class="num">${fmtRatio(r)}</span>×</strong>`} <b class="${smallRole}" data-flip="eq-${smallRole}">${small.c.name}</b>`;
   }
   setSeg($('#stat-seg'), btn => btn.dataset.stat === state.stat);
@@ -1520,13 +1548,20 @@ function renderCities() {
         setTimeout(() => ghost.remove(), 190);
       }
     }
-    tweenNum(el.querySelector('.num'), 'km-' + role, statOf(V[role]), fmtNum);
+    // Between square kilometres and people the number does not count across: the figure cross-fades instead.
+    const recount = !!lastStat && (lastStat === 'pop') !== (state.stat === 'pop');
+    if (recount) {
+      lastNum.delete('km-' + role);
+      shownNum.delete('km-' + role);
+      if (!REDUCED && !swapped) play(el.querySelector('.km'), [{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }], 260, SNAP);
+    }
+    tweenNum(el.querySelector('.num'), 'km-' + role, statOf(V[role]), fmtStat);
     swapText(el.querySelector('.sel.name'), 'name-' + role, V[role].c.name);
     swapText(el.querySelector('.current'), 'current-' + role);
     // On the statistic toggle the word "built" fades while it still has its room, and the line slides
     // to close or open that room afterwards or before, so nothing is ever clipped mid-word.
     const word = el.querySelector('.km .built'), w = word.scrollWidth + 'px', on = state.stat === 'built', ease = 'cubic-bezier(0.4, 0, 0.2, 1)';
-    if (lastStat && lastStat !== state.stat) {
+    if (lastStat && lastStat !== state.stat && !recount) {
       play(word, on
         ? [{ width: '0px', opacity: 0, easing: ease }, { width: w, opacity: 0, offset: 0.55 }, { width: w, opacity: 1 }]
         : [{ width: w, opacity: 1 }, { width: w, opacity: 0, offset: 0.4, easing: ease }, { width: '0px', opacity: 0 }], 300, 'linear');
@@ -1598,7 +1633,7 @@ $('#cities').addEventListener('click', e => {
 // ---------- panel: area picker ----------
 let pickerKey = null;
 function renderPicker() {
-  const v = V[edit], c = v.c, key = edit + ':' + c.id;
+  const v = V[edit], c = v.c, key = edit + ':' + c.id + ':' + (state.stat === 'pop'), pop = state.stat === 'pop';
   if (pickerKey !== key) {
     pickerKey = key;
     const groups = new Map();
@@ -1607,7 +1642,7 @@ function renderPicker() {
       if (!groups.has(g)) groups.set(g, []);
       groups.get(g).push(p);
     }
-    const row = p => `<label class="unit" data-name="${esc(c.unitText(p).toLowerCase())}"><input type="checkbox" data-act="unit" data-id="${p.id}"><span>${esc(c.unitText(p))}</span><small>${fmtKm2(p.area)}</small></label>`;
+    const row = p => `<label class="unit" data-name="${esc(c.unitText(p).toLowerCase())}"><input type="checkbox" data-act="unit" data-id="${p.id}"><span>${esc(c.unitText(p))}</span><small>${pop ? fmtPop(p.pop) : fmtKm2(p.area)}</small></label>`;
     let list = '';
     for (const [g, us] of groups) {
       const full = us.filter(p => pickedAll(v, p)).length, some = us.some(p => pickedOf(v, p) > 0); // partly chosen groups start open
@@ -1640,7 +1675,7 @@ function renderPicker() {
     g.indeterminate = !g.checked && boxes.some(i => i.checked || i.indeterminate);
     d.querySelector('summary i').textContent = `${n}/${boxes.length}`;
   });
-  box.querySelector('.picker-foot span').innerHTML = `<b>${v.eff.length} ${v.eff.length === 1 ? 'area' : 'areas'}</b> · ${fmtKm2(v.area)}`;
+  box.querySelector('.picker-foot span').innerHTML = `<b>${v.eff.length} ${v.eff.length === 1 ? 'area' : 'areas'}</b> · ${pop ? fmtPop(v.pop) + ' people' : fmtKm2(v.area)}`;
 }
 // Show the whole city being picked from, not just its current selection.
 function fitCity(role, animate = true) {
