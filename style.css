@@ -109,6 +109,8 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 #zoomctl button:first-child { border-top: 0; }
 #zoomctl button:hover { background: var(--soft); color: var(--ink); }
 #zoomctl button.on, #zoomctl button.on:hover { background: var(--ink); color: #fff; }
+/* the compass is there only while the overlay is turned; the north half of its needle is the overlay's colour */
+#znorth svg path:first-child { fill: var(--b); stroke: var(--b); }
 
 #credit { right: var(--gap); bottom: 8px; font-size: 10.5px; color: var(--ink-2); padding: 1px 6px; border-radius: 5px; background: rgba(255, 255, 255, 0.72); }
 
@@ -171,6 +173,8 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 @supports (paint-order: stroke) {
   .lbl span { text-shadow: none; -webkit-text-stroke: 3.2px rgba(255, 255, 255, 0.94); paint-order: stroke fill; }
 }
+/* the overlay map may be turned: its labels turn back about their own point, so they stay upright */
+#mapB .lbl > span { rotate: var(--unturn, 0deg); transform-origin: 0 0; }
 .lbl.base span { color: #36518f; font-weight: 520; transition: opacity 0.2s; }
 .lbl.base span.covered { opacity: 0.6; }
 .lbl.cross span { -webkit-text-stroke: 2.5px #fff; color: var(--ink); font-size: 17px; font-weight: 400; line-height: 1; }
