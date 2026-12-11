@@ -608,7 +608,7 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
   align-items: center;
   gap: 8px;
   height: 40px;
-  padding: 0 80px 0 19px; /* the right end is under the eye and the plus */
+  padding: 0 88px 0 19px; /* the right end is under the eye and the plus */
   overflow: hidden;
   border: 0;
   border-radius: 12px 20px 20px 12px; /* the rows' corners on the left, round about the plus on the right */
@@ -627,9 +627,9 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 #places:not(.collapsed) #places-head .chev { transform: rotate(180deg); }
 /* The eye, on the header's right end just left of the plus: the pins and commutes show on the map, or
    are only listed here (their badges then go faint). It keeps its distance from the right edge
-   whatever the card's width. */
+   whatever the card's width, with air between it and the plus. */
 #places-top { position: relative; }
-#poi-btn { position: absolute; right: 44px; top: 6px; }
+#poi-btn { position: absolute; right: 52px; top: 6px; }
 .badge { transition: opacity 0.2s; }
 #places.poi-off .item-row .badge { opacity: 0.4; }
 /* the pill shows only the icon */
@@ -851,8 +851,8 @@ input.field { -webkit-appearance: none; appearance: none; }
   #opts-dock { top: 8px; left: 8px; bottom: auto; }
   #opts-pop { top: 48px; bottom: auto; max-height: calc(100dvh - var(--sheet-h, 46%) - 64px); animation-name: pop; } /* ends above the sheet, which steps down for it */
   #toast { left: 50%; top: 60px; bottom: auto; }
-  /* the card is narrow: the title needs the room, so the icon keeps the pill's spot */
-  #places-head { padding-left: 12px; }
+  /* the card is narrow: the title needs the room, so the icon keeps the pill's spot and the chevron runs up to the eye */
+  #places-head { padding-left: 12px; padding-right: 80px; }
   #places-head .head-ic { margin-right: 0; }
   #zoomctl { bottom: calc(var(--sheet-h, 46%) + 10px); }
   #credit { display: none; }
