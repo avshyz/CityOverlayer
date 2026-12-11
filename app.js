@@ -503,6 +503,11 @@ function effective(c, sel) {
   }
   return out;
 }
+// All of a city as one shape. It is kept under the same key as a selection of every area, so it is merged once.
+function wholeOf(c) {
+  const eff = effective(c, new Set(c.units.map(u => u.id)));
+  return dissolve(c.id + '|' + eff.map(e => e.key).join(','), eff.map(e => e.geom));
+}
 function compute(role) {
   const c = city[state[role]], sel = selectionOf(c.id), eff = effective(c, sel);
   const merged = dissolve(c.id + '|' + eff.map(e => e.key).join(','), eff.map(e => e.geom));
@@ -537,12 +542,12 @@ function mkLayers(map, names) {
   });
   return o;
 }
-const LA = mkLayers(mapA, ['fill']);
-const LB = mkLayers(mapB, ['fill', 'lines', 'commute']);
+const LA = mkLayers(mapA, ['fill', 'pick']);
+const LB = mkLayers(mapB, ['fill', 'pick', 'lines', 'commute']);
 const LT = mkLayers(mapT, ['lines', 'commute']);
 const LAY = {
-  base: { fill: LA.fill, lines: LT.lines, commute: LT.commute, labels: L.layerGroup().addTo(mapT), map: mapT },
-  over: { fill: LB.fill, lines: LB.lines, commute: LB.commute, labels: L.layerGroup().addTo(mapB), map: mapB },
+  base: { fill: LA.fill, pick: LA.pick, lines: LT.lines, commute: LT.commute, labels: L.layerGroup().addTo(mapT), map: mapT },
+  over: { fill: LB.fill, pick: LB.pick, lines: LB.lines, commute: LB.commute, labels: L.layerGroup().addTo(mapB), map: mapB },
 };
 // Route chips and A/B pins of both cities live on the top map so nothing covers them;
 // the overlay's are converted into base coordinates and follow it when it is dragged.
@@ -1045,6 +1050,7 @@ function hue(layer, from, to) {
 // Over the street map the overlay's fill must be see-through. On the plain canvas a flat tint of the
 // same strength keeps it one colour whether or not the base city is underneath. The base city is
 // white land on the grey canvas; on the street map it has no fill, and the map outside it is faded.
+const OUTSIDE = { stroke: false, fillColor: '#eef1f4', fillOpacity: 0.55 }; // the street map's veil
 function fillOf(role, dim) {
   if (role === 'over') return state.street ? { fillColor: COLORS.over, fillOpacity: state.fill * 0.6 * (dim ? 0.35 : 1) } : { fillColor: tint(COLORS.over, state.fill), fillOpacity: dim ? 0.35 : 1 };
   return state.street ? null : { fillColor: '#fff', fillOpacity: dim ? 0.5 : 0.94 };
@@ -1073,31 +1079,23 @@ function drawRole(role, recolor) {
   shapeWas[role] = { city: c.id, key, selKey, merged: v.merged, shape };
   clearTimeout(settle[role]);
 
-  if (editing) { // an unpicked place is veiled whole, with no ring line across it
-    const veil = g => P(g, { color: '#b9bfc8', weight: 1, opacity: 1, fillColor: '#fff', fillOpacity: 0.85 }, lay.fill);
-    for (const p of c.picks) {
-      const off = p.ids.filter(id => !v.sel.has(id));
-      if (off.length === p.ids.length) veil(p.geom);
-      else for (const id of off) veil(c.byId.get(id).geom);
-    }
-  }
-  if (v.merged.length) {
-    const fill = fillOf(role, dim);
+  const fill = fillOf(role, dim);
+  if (v.merged.length || (editing && !fill)) {
     const parts = !morph ? null : reshaped ? shapeDiff(`${c.id}|${morph.key}>${key}`, morph.shape, shape) : builtParts(v, !!builtGeom);
     const filling = parts && !reshaped; // the boundary stays and only the open land comes or goes
     if (!fill) {
-      // street map under the base city: everything outside the shape is veiled
-      const veil = { stroke: false, fillColor: '#eef1f4', fillOpacity: 0.55 };
+      // street map under the base city: everything outside the shape is veiled. While its areas are
+      // being picked that is everything outside the city: the places left out have veils of their own.
       const [x0, y0, x1, y1] = v.bbox;
       const world = [[y0 - 6, x0 - 9], [y0 - 6, x1 + 9], [y1 + 6, x1 + 9], [y1 + 6, x0 - 9]];
-      const holes = builtGeom && !filling ? builtGeom.flat() : v.merged.map(poly => poly[0]); // even-odd: parks inside built land are veiled again
-      L.polygon([world, ...holes.map(r => r.map(p => [p[1], p[0]]))], { interactive: false, renderer: lay.fill.r, ...veil }).addTo(lay.fill.g);
+      const holes = builtGeom && !filling ? builtGeom.flat() : (editing ? wholeOf(c) : v.merged).map(poly => poly[0]); // even-odd: parks inside built land are veiled again
+      L.polygon([world, ...holes.map(r => r.map(p => [p[1], p[0]]))], { interactive: false, renderer: lay.fill.r, ...OUTSIDE }).addTo(lay.fill.g);
       if (builtGeom) { // a light wash marks the built-up land that is being counted
         const wash = P(builtGeom, { stroke: false, fillColor: col, fillOpacity: dim ? 0.04 : 0.1 }, lay.fill);
         if (morph) fade(wash, 0, 1);
       }
-      if (filling && parts.lost.length) fade(P(parts.lost, veil, lay.fill), 0, 1);
-      if (filling && parts.gained.length) fade(P(parts.gained, veil, lay.fill), 1, 0);
+      if (filling && parts.lost.length) fade(P(parts.lost, OUTSIDE, lay.fill), 0, 1);
+      if (filling && parts.gained.length) fade(P(parts.gained, OUTSIDE, lay.fill), 1, 0);
     } else {
       // on the plain canvas the whole extent stays faintly visible under the built-up shapes
       if ((builtGeom || filling) && !state.street) P(v.merged, { stroke: false, ...(role === 'over' ? { fillColor: COLORS.over, fillOpacity: state.fill * 0.22 } : { fillColor: '#fff', fillOpacity: 0.42 }) }, lay.fill);
@@ -1460,6 +1458,86 @@ function drawPlaces() {
   relabel();
 }
 
+// ---------- picking areas on the map ----------
+// While a city's areas are being picked, each chosen place carries a wash of the city's colour and each
+// other one a white veil, with no ring line across it. They lie in a pane of their own, over the fills
+// and under the lines, and the redraws leave them alone. So a place cross-fades as it is picked or
+// dropped, and all of them fade in as the picker opens and out as it closes, by Done or by Back.
+const PICKING = { wash: 0.16, in: 200, out: 280 };
+const VEIL = { color: '#b9bfc8', weight: 1, opacity: 1, fillColor: '#fff', fillOpacity: 0.85 };
+// key → { layer, role, cid, part, at: the opacity it is going to, until: when it gets there, anim,
+//         leaving: the timer that removes it once it has faded out }
+const fading = new Map();
+let fadingFor = null; // the role they were last laid out for
+function addFading(key, role, geom, style, opacity) {
+  dropFading(key);
+  const lay = LAY[role].pick, layer = L.polygon(toLL(geom), { interactive: false, renderer: lay.r, ...style }).addTo(lay.g);
+  layer.getElement().style.opacity = opacity;
+  fading.set(key, { layer, role, cid: state[role], part: null, at: opacity, until: 0, anim: null, leaving: null });
+  return fading.get(key);
+}
+// A whole city's places can change at once, so the style on screen is only read for one caught mid-fade.
+function fadeTo(f, to, ms) {
+  const el = f.layer.getElement(), now = performance.now();
+  const from = now < f.until ? +getComputedStyle(el).opacity : f.at;
+  if (f.anim) f.anim.cancel();
+  el.style.opacity = f.at = to;
+  f.until = now + ms;
+  f.anim = REDUCED || !el.animate ? null : el.animate([{ opacity: from }, { opacity: to }], { duration: ms, easing: 'ease-out' });
+}
+function dropFading(key) {
+  const f = fading.get(key);
+  if (!f) return;
+  clearTimeout(f.leaving);
+  f.layer.remove();
+  fading.delete(key);
+}
+function fadeAway(key) {
+  const f = fading.get(key);
+  if (f.leaving) return;
+  if (REDUCED) { dropFading(key); return; }
+  fadeTo(f, 0, PICKING.out);
+  f.leaving = setTimeout(() => dropFading(key), PICKING.out);
+}
+// What a redraw swaps at once is kept for a moment as a copy that fades out, under the wash or veil coming in.
+function fadeCopy(key, role, geom, style) {
+  addFading(key, role, geom, style, 1).layer.bringToBack();
+  fadeAway(key);
+}
+function syncPicking() {
+  const opening = !!edit && fadingFor !== edit, want = new Map(), fill = edit ? fillOf(edit, false) : null;
+  fadingFor = edit;
+  if (edit) {
+    const v = V[edit], c = v.c;
+    for (const p of c.picks) {
+      // a place cut by the ring is one shape while both of its halves are picked, or neither is
+      const n = pickedOf(v, p), halves = n % p.ids.length > 0;
+      const parts = halves ? p.ids.map(id => ({ id, ids: [id], geom: c.byId.get(id).geom, on: v.sel.has(id) })) : [{ id: p.id, ids: p.ids, geom: p.geom, on: n > 0 }];
+      for (const part of parts) want.set(`${edit}|${c.id}|${part.on ? 'wash' : 'veil'}|${part.id}`, part);
+    }
+  }
+  for (const [key, f] of [...fading]) {
+    if (state[f.role] !== f.cid) { dropFading(key); continue; } // its city is no longer there
+    if (want.has(key) || f.leaving) continue;
+    // a place dropped while picking loses its fill in the redraw (closing the picker, the shape morphs by itself)
+    if (fill && f.role === edit && f.part.on && !f.part.ids.some(id => V[edit].sel.has(id))) fadeCopy(key + '|was', edit, f.part.geom, { stroke: false, ...fill });
+    fadeAway(key);
+  }
+  for (const [key, part] of want) {
+    let f = fading.get(key);
+    if (f && !f.leaving) continue;
+    if (f) { clearTimeout(f.leaving); f.leaving = null; } // wanted again while fading out: back from where it is
+    else {
+      f = addFading(key, edit, part.geom, part.on ? { stroke: false, fillColor: COLORS[edit], fillOpacity: PICKING.wash } : VEIL, 0);
+      f.part = part;
+      // on the street map, a place left out was under the veil around the base city until the picker opened
+      if (opening && !part.on && !fill) fadeCopy(key + '|was', edit, part.geom, OUTSIDE);
+    }
+    if (part.on) dropFading(key + '|was'); // its fill is back
+    fadeTo(f, 1, PICKING.in);
+  }
+}
+
 const drawnAs = { base: null, over: null }; // which city was last drawn in each role
 function draw() {
   stage.className = (state.street ? 'street' : 'plain') + (edit ? ' editing' : '') + (pick ? ' picking' : '');
@@ -1467,6 +1545,7 @@ function draw() {
   const swappedNow = !!drawnAs.base && state.base !== state.over && drawnAs.base === state.over && drawnAs.over === state.base;
   drawRole('base', swappedNow);
   drawRole('over', swappedNow);
+  syncPicking();
   Object.assign(drawnAs, { base: state.base, over: state.over });
   updateTiles();
   drawRings();
