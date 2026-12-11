@@ -2,19 +2,22 @@
 the municipal boundary from OpenStreetMap. Needs shapely (pip install shapely) and RAW_DIR/jerusalem.json
 (python3 fetch_boundary.py RAW_DIR jerusalem=1381350).
 Usage: python3 fetch_jerusalem.py RAW_DIR
-Writes RAW_DIR/jer_neighbourhoods.json (the layer as downloaded) and RAW_DIR/jer_all.json (props: id, name, he, tier).
+Writes RAW_DIR/jer_neighbourhoods.json (the layer as downloaded), RAW_DIR/jer_all.json (props: id, name, he, tier)
+and RAW_DIR/jer_west.json: West Jerusalem, the part of today's city on the Israeli side of the 1949 armistice line
+(the Green Line as OCHA and Bimkom drew it). No-man's land and the Mount Scopus enclave are not in it.
 
 The two sources do not quite agree: parts of a few neighbourhoods lie outside the municipality (Kibbutz Ramat
 Rachel, the edge of Beit Hanina) and are dropped; land in no neighbourhood goes to the neighbourhood it shares
 the longest border with when it is a sliver, and otherwise into one "Open land" unit, mostly the western
 hills and forests. Every boundary is noded together first, so neighbours share their edges exactly."""
 import json, math, sys, urllib.request
-from shapely.geometry import shape, mapping
-from shapely.ops import unary_union, polygonize
+from shapely.geometry import shape, mapping, box, Point
+from shapely.ops import unary_union, polygonize, linemerge
 
 RAW = sys.argv[1]
 UA = "city-overlay-builder/0.1"
 LAYER = "https://services.arcgis.com/IYUfZFmrlf94i3k0/arcgis/rest/services/Neighborhoods/FeatureServer/0"
+GREEN_LINE = "https://services5.arcgis.com/jT9QGg5EVnLcQqRI/arcgis/rest/services/GreenLine/FeatureServer/0"
 KM2 = 111.32 * math.cos(math.radians(31.78)) * 110.57   # km2 per square degree at Jerusalem's latitude
 OPEN_MIN_KM2 = 0.5                                       # smaller pieces of no neighbourhood are slivers
 
@@ -54,8 +57,8 @@ EN = {
 }
 OLD_CITY = {"הרובע הארמני", "הרובע היהודי", "הרובע המוסלמי", "הרובע הנוצרי"}
 
-url = LAYER + "/query?where=1%3D1&outFields=CODE,SCHN_NAME&outSR=4326&f=geojson"
-layer = json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=120))
+get = lambda url: json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=120))
+layer = get(LAYER + "/query?where=1%3D1&outFields=CODE,SCHN_NAME&outSR=4326&f=geojson")
 json.dump(layer, open(RAW + "/jer_neighbourhoods.json", "w"), ensure_ascii=False)
 muni = shape(json.load(open(RAW + "/jerusalem.json"))["features"][0]["geometry"])
 
@@ -103,3 +106,21 @@ print("%-36s %6.2f km2 in %d pieces" % ("Open land", og.area * KM2, len(open_lan
 total = sum(shape(f["geometry"]).area for f in feats) * KM2
 print("units %d, total %.2f km2, municipality %.2f km2" % (len(feats), total, muni.area * KM2))
 json.dump({"type": "FeatureCollection", "features": feats}, open(RAW + "/jer_all.json", "w"), ensure_ascii=False)
+
+# West Jerusalem: the Israeli line runs from the south ("West Bank", 6) along the western edge of the no-man's
+# land through the city (2) and on north ("West Bank", 9); the side of it that holds Rehavia is the Israeli one.
+green = get(GREEN_LINE + "/query?where=1%3D1&outFields=OBJECTID,Name2&outSR=4326&f=geojson")
+json.dump(green, open(RAW + "/green_line.json", "w"))
+line = linemerge([shape(f["geometry"]) for f in green["features"] if f["properties"]["OBJECTID"] in (6, 2, 9)])
+assert line.geom_type == "LineString", "the Israeli line no longer joins up"
+line = line.simplify(0.00004)   # about 4 m; the 1949 maps drew the line with a pen tens of metres wide
+x0, y0, x1, y1 = muni.bounds
+frame = box(x0 - 0.02, y0 - 0.02, x1 + 0.02, y1 + 0.02)
+west = next(f for f in polygonize(unary_union([line, frame.exterior])) if f.contains(Point(35.2131, 31.7737)))  # Rehavia
+assert not west.contains(Point(35.2345, 31.7767)), "the Old City came out west of the line"
+# kept as the Israeli side of the frame around the city, not cut to the city's edge: the page only splits the
+# neighbourhoods with it, and this way it is drawn by the line alone, without the boundary's thousands of points
+json.dump({"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": mapping(west), "properties": {"name": "West Jerusalem"}}]},
+          open(RAW + "/jer_west.json", "w"))
+inside = west.intersection(muni).area
+print("West Jerusalem %.2f km2, the rest of the city %.2f km2" % (inside * KM2, (muni.area - inside) * KM2))

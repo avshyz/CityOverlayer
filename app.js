@@ -128,8 +128,11 @@ const CITIES = {
     presets: [
       { id: 'all', label: 'All of Jerusalem', test: () => true },
       { id: 'nbhd', label: 'Neighbourhoods, without open land', test: u => u.tier !== 'open' },
+      // the ring is West Jerusalem: the Israeli side of the 1949 armistice line (no-man's land and Mount Scopus not in it)
+      { id: 'west', label: 'West Jerusalem (Israeli side before 1967)', test: u => u.inRing },
       { id: 'oldcity', label: 'The Old City', test: u => u.tier === 'old' },
     ],
+    partText: u => (u.part === 'in' ? 'west of the Green Line' : u.part === 'out' ? 'east of the Green Line' : ''),
   },
 };
 
@@ -1347,7 +1350,7 @@ function renderOptions() {
     + (state.street ? `<label class="opt"><span>Street map style</span><select class="sel" data-opt="style">${Object.entries(TILES).map(([k, t]) => `<option value="${k}" ${state.style === k ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>` : '')
     + sw('rings', 'Distance rings around the overlay centre')
     + '<div class="opt"><span>Overlay position</span><button class="btn sm" data-act="recenter">Re-centre</button></div>'
-    + '<p class="note">Routes come from OSRM (car, bike, walking; no public transport). Address search uses Photon and OpenStreetMap Nominatim. Boundaries: Geoportal Berlin, Stadt Wien (data.wien.gv.at), City of Vancouver, Jerusalem Transportation Master Plan Team (neighbourhoods), OpenStreetMap contributors.</p>';
+    + '<p class="note">Routes come from OSRM (car, bike, walking; no public transport). Address search uses Photon and OpenStreetMap Nominatim. Boundaries: Geoportal Berlin, Stadt Wien (data.wien.gv.at), City of Vancouver, Jerusalem Transportation Master Plan Team (neighbourhoods), OCHA and Bimkom (the 1949 Green Line), OpenStreetMap contributors.</p>';
 }
 $('#opts').addEventListener('input', e => {
   const t = e.target, k = t.dataset.opt;
