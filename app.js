@@ -129,7 +129,6 @@ const CITIES = {
     name: 'Jerusalem', center: [31.7820, 35.2196],
     presets: [
       { id: 'all', label: 'All of Jerusalem', test: () => true },
-      { id: 'nbhd', label: 'Neighbourhoods, without open land', test: u => u.tier !== 'open' },
       // the ring is West Jerusalem: the Israeli side of the 1949 armistice line (no-man's land and Mount Scopus not in it)
       { id: 'west', label: 'West Jerusalem (Israeli side before 1967)', test: u => u.inRing },
       { id: 'oldcity', label: 'The Old City', test: u => u.tier === 'old' },
