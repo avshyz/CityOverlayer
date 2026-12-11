@@ -468,8 +468,6 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 .glyph i.base { border-color: var(--a); }
 .glyph i.over { border-color: var(--b); }
 .pair .city { background: #fff; }
-.pair .city:first-child { border-radius: 14px 14px 0 0; }
-.pair .city:last-child { border-radius: 0 0 14px 14px; }
 .glyph i.base { background: var(--a); }
 .glyph i.over { background: var(--b); }
 .seg.icons button { width: 32px; padding: 0; display: grid; place-items: center; overflow: hidden; flex: none; }
@@ -496,7 +494,7 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 }
 
 /* cities */
-.pair { border: 1px solid var(--line); border-radius: 14px; }
+.pair { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; } /* the cards keep inside the rounded border, even mid-swap */
 .city { padding: 12px 14px 19px; }
 .divider + .city { padding: 19px 14px 13px; } /* room for the swap button on the divider */
 .city-top { position: relative; display: flex; align-items: center; gap: 8px; }
@@ -513,8 +511,7 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 .km .built.off { width: 0; opacity: 0; }
 .city-sub { position: relative; display: flex; align-items: baseline; gap: 10px; margin-top: 6px; }
 .city-sub .current { padding: 0; }
-/* above both cards: while they trade places their FLIP transforms lift them into layers of their own */
-.divider { position: relative; z-index: 1; height: 0; border-top: 1px solid var(--line); }
+.divider { position: relative; height: 0; border-top: 1px solid var(--line); }
 .swap {
   position: absolute;
   right: 14px;
@@ -530,6 +527,7 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
   background: #fff;
   color: var(--ink-2);
   transition: background 0.14s, transform 0.3s var(--spring);
+  z-index: 1; /* above both cards: while they trade places their FLIP transforms lift them into layers of their own */
 }
 .swap svg { width: 14px; height: 14px; }
 .swap:hover { background: var(--soft); color: var(--ink); transform: translateY(-50%) rotate(180deg); }
