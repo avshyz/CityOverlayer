@@ -500,7 +500,18 @@ const LAY = {
 // the overlay's are converted into base coordinates and follow it when it is dragged.
 const chipsG = L.layerGroup().addTo(mapT);
 const ringsG = L.layerGroup().addTo(mapT);
-const tiles = L.tileLayer('', { maxZoom: 24 });
+// The camera moves by setView without animation, every frame of a glide or a wheel zoom, and Leaflet
+// answers each one with a view reset, on which a tile layer throws all its tiles away. Each new zoom
+// level then left the street map blank until its tiles came in. Without that, the old level stays up,
+// scaled, until the new one has loaded, as on a map that animates its zoom.
+const KeepTiles = L.TileLayer.extend({
+  getEvents() {
+    const events = L.TileLayer.prototype.getEvents.call(this);
+    delete events.viewprereset;
+    return events;
+  },
+});
+const tiles = new KeepTiles('', { maxZoom: 24 });
 
 // Mercator stretches by 1/cos(lat), so the overlay map runs at a fractional zoom offset
 // that cancels the difference between the two cities' latitudes.
@@ -1795,9 +1806,6 @@ function renderPlaces() {
     $('#items').innerHTML = rows.map(rowHtml).join('');
     syncRingButtons();
   });
-  const a = state.commutes.find(c => c.city === state.base && done(c)), b = state.commutes.find(c => c.city === state.over && done(c));
-  swapHtml($('#align'), a && b
-    ? `<div class="align"><span>Line the commutes up at their</span><div class="seg" data-key="align">${[['from', 'Starts'], ['to', 'Ends']].map(([k, l]) => `<button data-end="${k}" class="${alignedAt(a, b) === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>` : '');
   if (first) return; // nothing animates on first load
   if (was && !box.hidden) play(box, [{ opacity: 0, transform: 'translateY(14px) scale(0.96)' }, { opacity: 1, transform: 'none' }]);
   else grow(box, h0);
@@ -1925,14 +1933,6 @@ function setSummary(sum, x) {
   };
 }
 
-// Which ends of the two commutes currently coincide on screen, if any.
-function alignedAt(a, o) {
-  for (const end of ['from', 'to']) {
-    const p = mapT.latLngToContainerPoint(a[end]), q = mapT.latLngToContainerPoint(bToA(o[end]));
-    if (p.distanceTo(q) < 2) return end;
-  }
-  return null;
-}
 function addItem(type) {
   const list = type === 'pin' ? state.pins : state.commutes, used = new Set(list.map(x => x.city));
   const c = [state.base, state.over].find(x => !used.has(x)) || state.base;
@@ -2152,13 +2152,7 @@ $('#places').addEventListener('click', e => {
     if (t.matches(':hover, :focus-visible')) showTip(t); // the tip now says what a second click does
     return;
   }
-  if (t.dataset.id) { openEditor(itemById(t.dataset.id), false); return; }
-  if (!t.dataset.end) return;
-  // line both commutes up at their starts or ends
-  const end = t.dataset.end;
-  const a = state.commutes.find(c => c.city === state.base && done(c)), o = state.commutes.find(c => c.city === state.over && done(c));
-  setSeg(t.closest('.seg'), b => b === t);
-  glideOverlay({ a: { lat: a[end].lat, lng: a[end].lng }, b: { lat: o[end].lat, lng: o[end].lng } });
+  if (t.dataset.id) openEditor(itemById(t.dataset.id), false);
 });
 $('#scrim').addEventListener('click', cancelEditor);
 $('#modal').addEventListener('click', e => {

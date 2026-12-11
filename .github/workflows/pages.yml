@@ -15,12 +15,15 @@ concurrency:
   group: pages
   cancel-in-progress: false
 
+# Uploading and deploying are two jobs, as in GitHub's own Pages workflows. deploy-pages looks the
+# upload up once, as soon as it starts, and GitHub can take a few seconds to list an upload that has
+# finished: in one job the lookup came a second after the upload and sometimes found nothing ("No
+# artifacts named github-pages were found"). A second job starts later, and re-running a failed
+# deploy then re-runs only the deploy, instead of uploading a second copy that it trips over
+# ("Multiple artifacts named github-pages were unexpectedly found").
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
 
@@ -46,5 +49,20 @@ jobs:
         with:
           path: .
 
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
+    steps:
       - id: deployment
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+
+      # If the upload still isn't listed, give GitHub half a minute and look again.
+      - if: steps.deployment.outcome == 'failure'
+        run: sleep 30
+      - id: retry
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v5
