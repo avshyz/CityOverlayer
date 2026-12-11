@@ -500,7 +500,18 @@ const LAY = {
 // the overlay's are converted into base coordinates and follow it when it is dragged.
 const chipsG = L.layerGroup().addTo(mapT);
 const ringsG = L.layerGroup().addTo(mapT);
-const tiles = L.tileLayer('', { maxZoom: 24 });
+// The camera moves by setView without animation, every frame of a glide or a wheel zoom, and Leaflet
+// answers each one with a view reset, on which a tile layer throws all its tiles away. Each new zoom
+// level then left the street map blank until its tiles came in. Without that, the old level stays up,
+// scaled, until the new one has loaded, as on a map that animates its zoom.
+const KeepTiles = L.TileLayer.extend({
+  getEvents() {
+    const events = L.TileLayer.prototype.getEvents.call(this);
+    delete events.viewprereset;
+    return events;
+  },
+});
+const tiles = new KeepTiles('', { maxZoom: 24 });
 
 // Mercator stretches by 1/cos(lat), so the overlay map runs at a fractional zoom offset
 // that cancels the difference between the two cities' latitudes.
