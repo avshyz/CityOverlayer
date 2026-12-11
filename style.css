@@ -49,6 +49,7 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 #mapB .leaflet-fill-pane svg { filter: drop-shadow(0 2px 7px rgba(110, 45, 10, 0.28)); }
 
 #stage.can-grab .leaflet-container { cursor: grab !important; }
+#stage.can-part .leaflet-container { cursor: pointer !important; }
 #stage.grabbing .leaflet-container { cursor: grabbing !important; }
 #stage.space-pan .leaflet-container { cursor: grab !important; }
 #stage.picking .leaflet-container, #stage.editing .leaflet-container { cursor: crosshair !important; }
@@ -236,6 +237,7 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 .lbl.pinm span, .lbl.end span { transition: opacity 0.12s; }
 .lbl.pinm.joined span, .lbl.end.joined span { opacity: 0; }
 .lbl.jointile span {
+  transform-origin: 0 0; /* the marker's point: the scale wobble then stays centred on it */
   -webkit-text-stroke: 0;
   text-shadow: none;
   display: flex;
@@ -256,13 +258,42 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 .lbl.jointile i { display: grid; place-items: center; width: 14px; height: 14px; flex: none; font-style: normal; }
 .lbl.jointile svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .lbl.jointile b { font-size: 11px; font-weight: 750; line-height: 1; }
-/* snapping: from one circle where the two met, the tile stretches out and the icons slide apart */
-.lbl.jointile.morph span { animation: join-in 0.5s var(--spring); }
-.lbl.jointile.morph i:first-child { animation: join-a 0.5s var(--spring); }
-.lbl.jointile.morph i:last-child { animation: join-b 0.5s var(--spring); }
-@keyframes join-in { from { width: 28px; height: 28px; border-radius: 14px; } }
-@keyframes join-a { from { transform: translateX(11.5px); } }
-@keyframes join-b { from { transform: translateX(-11.5px); } }
+/* snapping: the two circles squash together like jelly where they meet, then spring out into the
+   tile, wobbling as it settles; the icons pop apart with a twist and a shine runs across. Width and
+   height come back to the tile's own size from the 15% frame, so one animation fits both tiles. */
+.lbl.jointile.morph span { animation: join-in 0.64s both; }
+@keyframes join-in {
+  0% { width: 28px; height: 28px; border-radius: 14px; scale: 1; animation-timing-function: cubic-bezier(0.4, 0, 0.7, 1); }
+  15% { width: 28px; height: 28px; border-radius: 14px; scale: 1.24 0.78; animation-timing-function: cubic-bezier(0.18, 0.89, 0.32, 1.28); }
+  45% { scale: 0.93 1.09; animation-timing-function: ease-in-out; }
+  68% { scale: 1.035 0.97; animation-timing-function: ease-in-out; }
+  86% { scale: 0.99 1.01; animation-timing-function: ease-in-out; }
+  100% { scale: 1; }
+}
+.lbl.jointile.morph i:first-child { animation: join-a 0.64s both; }
+.lbl.jointile.morph i:last-child { animation: join-b 0.64s both; }
+@keyframes join-a {
+  0%, 15% { transform: translateX(11.5px) scale(0.7); animation-timing-function: cubic-bezier(0.18, 0.89, 0.32, 1.28); }
+  58% { transform: translateX(-1.5px) scale(1.16) rotate(-14deg); animation-timing-function: ease-in-out; }
+  100% { transform: none; }
+}
+@keyframes join-b {
+  0%, 15% { transform: translateX(-11.5px) scale(0.7); animation-timing-function: cubic-bezier(0.18, 0.89, 0.32, 1.28); }
+  58% { transform: translateX(1.5px) scale(1.16) rotate(14deg); animation-timing-function: ease-in-out; }
+  100% { transform: none; }
+}
+.lbl.jointile.morph span::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  left: 0;
+  width: 42%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
+  transform: translateX(-140%) skewX(-20deg);
+  animation: glint 0.5s 0.36s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@keyframes glint { to { transform: translateX(280%) skewX(-20deg); } }
 /* the same icon in both cities: shown once, on a square tile whose colours run corner to corner */
 .lbl.jointile.same span {
   width: 32px;
@@ -272,26 +303,51 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 }
 .lbl.jointile.same i, .lbl.jointile.same svg { width: 16px; height: 16px; }
 .lbl.jointile.same b { font-size: 12.5px; }
-.lbl.jointile.same.morph i { animation: join-pop 0.5s var(--spring); }
-@keyframes join-pop { from { transform: scale(0.8); } }
+.lbl.jointile.same.morph i { animation: join-pop 0.64s both; }
+@keyframes join-pop {
+  0%, 15% { transform: scale(0.6); animation-timing-function: cubic-bezier(0.18, 0.89, 0.32, 1.28); }
+  52% { transform: scale(1.28) rotate(-12deg); animation-timing-function: ease-in-out; }
+  76% { transform: scale(0.95) rotate(4deg); animation-timing-function: ease-in-out; }
+  100% { transform: none; }
+}
 /* two joined pins with the same title: each adds its city's code (Home BER, Home TLV) */
 .lbl.pinname small { display: none; margin-left: 0.32em; font-size: 9.5px; font-weight: 760; letter-spacing: 0.05em; }
 .lbl.pinname.twin small { display: inline; }
 .lbl.jointile.leaving span { animation: join-out 0.15s ease-in forwards; }
 @keyframes join-out { to { width: 28px; height: 28px; border-radius: 14px; opacity: 0; } }
-/* the moment two spots snap together: a ring in both cities' colours spreads out from them */
-.lbl.ripple span {
-  width: 30px;
+/* the moment two spots snap together: an outline of the tile spreads out (a gradient border made by
+   masking out its middle) and sparks fly off, blue on the base city's side and orange on the other */
+.lbl.burst span {
+  transform-origin: 0 0;
+  width: 54px;
   height: 30px;
-  border: 3px solid;
-  border-color: var(--a) var(--b) var(--b) var(--a);
-  border-radius: 50%;
+  padding: 2px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, var(--a), var(--b));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
   -webkit-text-stroke: 0;
-  animation: ripple 0.6s cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  opacity: 0;
+  animation: shock 0.6s 0.1s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
 }
-@keyframes ripple {
-  from { opacity: 0.95; transform: translate(-50%, -50%) rotate(45deg) scale(0.6); }
-  to { opacity: 0; transform: translate(-50%, -50%) rotate(45deg) scale(2.1); }
+.lbl.burst.same span { width: 32px; height: 32px; background: linear-gradient(135deg, var(--a), var(--b)); }
+@keyframes shock { from { opacity: 0.85; scale: 1; } to { opacity: 0; scale: 1.6; } }
+.lbl.burst i {
+  position: absolute;
+  left: calc(var(--s) / -2);
+  top: calc(var(--s) / -2);
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  background: var(--b);
+  opacity: 0;
+  animation: spark 0.6s 0.1s cubic-bezier(0.15, 0.75, 0.3, 1) forwards;
+}
+.lbl.burst i.a { background: var(--a); }
+@keyframes spark {
+  from { opacity: 1; transform: translate(var(--x0), var(--y0)) scale(1); }
+  to { opacity: 0; transform: translate(var(--x1), var(--y1)) scale(0.2); }
 }
 
 /* ---------- left column: panel on top, commutes and pins in the bottom corner ---------- */

@@ -330,7 +330,7 @@ const saved = loadState();
 const state = Object.assign({
   base: 'berlin', over: 'telaviv', detail: 'outline', street: true,
   sel: {}, fill: 0.3, style: 'osm', rings: false, lock: false,
-  anchor: null, rot: 0, commutes: [], pins: [], hinted: false, stat: 'area', cam: null,
+  anchor: null, rot: 0, commutes: [], pins: [], hinted: false, snap: true, snapSound: true, noSnap: [], stat: 'area', cam: null,
 }, saved);
 if (!Number.isFinite(state.rot)) state.rot = 0;
 if (saved.view) { // settings saved by the first version of this page
@@ -343,6 +343,7 @@ if (!city[state.over] || state.over === state.base) state.over = state.base === 
 if (!TILES[state.style]) state.style = 'osm';
 state.commutes = (state.commutes || []).filter(c => city[c.city]);
 state.pins = (state.pins || []).filter(p => city[p.city]);
+if (!Array.isArray(state.noSnap)) state.noSnap = [];
 
 // ---------- shareable links ----------
 // The address carries what makes a comparison: both cities, how much of each counts, and the
@@ -1142,12 +1143,17 @@ function spotsOf(role) {
 }
 const sameSpot = (p, q) => !!p && !!q && p.lat === q.lat && p.lng === q.lng;
 const joinKey = (a, b) => `${a.lat},${a.lng}|${b.lat},${b.lng}`;
-function joined() { // the anchor, when both of its ends are spots
+// Snapping can be turned off in the map options, and a pair that was clicked apart never snaps again
+// (until the options allow it).
+const keptApart = key => state.noSnap.includes(key);
+function joined() { // the anchor, when both of its ends are spots that may be joined
   const { a, b } = state.anchor;
+  if (!state.snap || keptApart(joinKey(a, b))) return null;
   return spotsOf('base').some(p => sameSpot(p, a)) && spotsOf('over').some(q => sameSpot(q, b)) ? state.anchor : null;
 }
 // With the overlay where it is now, the closest pair of spots within reach, or null.
 function nearestPair(reach, held) {
+  if (!state.snap) return null;
   const A = spotsOf('base').map(p => ({ p, at: mapA.latLngToContainerPoint([p.lat, p.lng]) }));
   let best = null;
   if (!A.length) return null;
@@ -1155,6 +1161,7 @@ function nearestPair(reach, held) {
     const at = mapA.latLngToContainerPoint(bToA([q.lat, q.lng]));
     for (const a of A) {
       const key = joinKey(a.p, q), d = a.at.distanceTo(at);
+      if (keptApart(key)) continue;
       if (d <= (key === held ? reach * JOIN_HOLD : reach) && (!best || d < best.d)) best = { d, a: a.p, b: q, key };
     }
   }
@@ -1192,6 +1199,7 @@ function markJoined(morph) {
   if (joinTile && (joinTile.key !== key || !morph)) {
     const old = joinTile.m, el = morph && !key && !REDUCED && old.getElement();
     joinTile = null;
+    if (morph && !key) pop(false);
     if (el) { el.classList.add('leaving'); setTimeout(() => old.remove(), 160); } else old.remove();
   }
   if (j && !joinTile) {
@@ -1199,13 +1207,97 @@ function markJoined(morph) {
     const html = same ? `<span><i>${ia}</i></span>` : `<span><i>${ia}</i><i>${ib}</i></span>`;
     const icon = L.divIcon({ className: 'lbl jointile' + (same ? ' same' : '') + (morph ? ' morph' : ''), html, iconSize: [0, 0] });
     joinTile = { key, m: L.marker([j.a.lat, j.a.lng], { interactive: false, keyboard: false, icon }).addTo(joinG) };
+    if (morph) { burst([j.a.lat, j.a.lng], same); pop(true, same); }
   }
 }
+// Clicking the tile unsnaps the pair for good: the overlay slides its spot a little to the right, so
+// the two show apart, and the pair goes on the list of those kept apart.
+function tileHit(e) {
+  const el = joinTile && joinTile.m.getElement(), r = el && el.firstChild.getBoundingClientRect();
+  return !!r && e.clientX >= r.left - 3 && e.clientX <= r.right + 3 && e.clientY >= r.top - 3 && e.clientY <= r.bottom + 3;
+}
+const spotName = (role, s) => {
+  const p = state.pins.find(x => x.city === state[role] && sameSpot(x, s));
+  return p ? pinTitle(p) : first((s.label || '').trim() || 'that spot');
+};
+function keepApart() {
+  const j = joined();
+  if (!j) return;
+  const names = [spotName('base', j.a), spotName('over', j.b)], from = mapA.latLngToContainerPoint([j.a.lat, j.a.lng]);
+  state.noSnap = [...state.noSnap, joinKey(j.a, j.b)];
+  markJoined(true); // the tile shrinks away and the two markers come back
+  const p0 = CRS.project(L.latLng(j.a)), p1 = CRS.project(mapA.containerPointToLatLng(from.add(L.point(36, 0)))), b = j.b;
+  const place = k => {
+    const ll = CRS.unproject(L.point(p0.x + (p1.x - p0.x) * k, p0.y + (p1.y - p0.y) * k));
+    state.anchor = { a: { lat: ll.lat, lng: ll.lng }, b };
+    syncSlaves();
+    followOverlay();
+    drawRings();
+  };
+  const finish = () => { place(1); relabel(); renderPlaces(); renderOptions(); save(); };
+  cancelAnimationFrame(drift);
+  if (REDUCED) finish();
+  else {
+    const t0 = performance.now();
+    const step = t => { const u = Math.min(1, (t - t0) / 320); if (u < 1) { place(1 - Math.pow(1 - u, 3)); drift = requestAnimationFrame(step); } else finish(); };
+    drift = requestAnimationFrame(step);
+  }
+  toast(names[0].toLowerCase() === names[1].toLowerCase() ? `The two ${names[0]} pins won't snap again. Map options can undo this.` : `${names[0]} and ${names[1]} won't snap again. Map options can undo this.`, 4200);
+}
+// The moment two spots snap: an outline of the tile spreads out from it and sparks in the two
+// cities' colours fly off, each from its own city's side.
 const fxG = L.layerGroup().addTo(mapT);
-function ripple(ll) {
+function burst(ll, same) {
   if (REDUCED) return;
-  const m = L.marker(ll, { interactive: false, keyboard: false, zIndexOffset: -1000, icon: L.divIcon({ className: 'lbl ripple', html: '<span></span>', iconSize: [0, 0] }) }).addTo(fxG);
-  setTimeout(() => m.remove(), 700);
+  const [rx, ry] = same ? [18, 18] : [29, 17];
+  let sparks = '';
+  for (let i = 0; i < 12; i++) {
+    const t = (i / 12) * 2 * Math.PI + (Math.random() - 0.5) * 0.4, x = Math.cos(t), y = Math.sin(t);
+    const k = 1.55 + Math.random() * 0.6, size = (3.5 + Math.random() * 3).toFixed(1), side = (same ? x + y : x) < 0 ? 'a' : 'b';
+    sparks += `<i class="${side}" style="--x0:${(x * rx).toFixed(1)}px;--y0:${(y * ry).toFixed(1)}px;--x1:${(x * rx * k).toFixed(1)}px;--y1:${(y * ry * k).toFixed(1)}px;--s:${size}px"></i>`;
+  }
+  const icon = L.divIcon({ className: 'lbl burst' + (same ? ' same' : ''), html: `<span></span>${sparks}`, iconSize: [0, 0] });
+  const m = L.marker(ll, { interactive: false, keyboard: false, zIndexOffset: -1000, icon }).addTo(fxG);
+  setTimeout(() => m.remove(), 900);
+}
+// And a pop to go with it, made on the spot with Web Audio: a quick rising tone over a short click
+// (a little higher for two of the same icon). Letting go makes a softer, falling one. Browsers let a
+// page make sound only once it has been pressed or typed in, which a drag is. The map options can
+// turn it off.
+let audio = null;
+function wakeAudio() {
+  if (!state.snapSound) return null;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+  } catch (e) { audio = null; }
+  return audio;
+}
+function pop(join, same) {
+  const ac = wakeAudio();
+  if (!ac || ac.state !== 'running') return;
+  const t = ac.currentTime + 0.004, f = (join && same ? 1.25 : 1) * (0.95 + Math.random() * 0.1);
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime((join ? 300 : 720) * f, t);
+  o.frequency.exponentialRampToValueAtTime((join ? 980 : 260) * f, t + (join ? 0.05 : 0.08));
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(join ? 0.32 : 0.12, t + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + (join ? 0.14 : 0.11));
+  o.connect(g).connect(ac.destination);
+  o.start(t);
+  o.stop(t + 0.16);
+  if (!join) return;
+  const len = Math.ceil(ac.sampleRate * 0.018), buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
+  const n = ac.createBufferSource(), bp = ac.createBiquadFilter(), ng = ac.createGain();
+  n.buffer = buf;
+  bp.type = 'bandpass';
+  bp.frequency.value = 2600;
+  bp.Q.value = 1.1;
+  ng.gain.value = 0.18;
+  n.connect(bp).connect(ng).connect(ac.destination);
+  n.start(t);
 }
 const CHIP_OFFS = [[0, 'u'], [0, 'd'], ['r', 0], ['l', 0], ['r', 'u'], ['l', 'u'], ['r', 'd'], ['l', 'd']];
 function drawPlaces() {
@@ -1567,6 +1659,9 @@ function renderOptions() {
     `<label class="opt"><span>Overlay fill</span><input type="range" min="0" max="70" value="${Math.round(state.fill * 100)}" data-opt="fill"></label>`
     + (state.street ? `<label class="opt"><span>Street map style</span><select class="sel" data-opt="style">${Object.entries(TILES).map(([k, t]) => `<option value="${k}" ${state.style === k ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>` : '')
     + sw('rings', 'Distance rings around the overlay centre')
+    + sw('snap', 'Snap pins together when dragging')
+    + (state.snap ? sw('snapSound', 'Pop when they snap') : '')
+    + (state.snap && state.noSnap.length ? `<div class="opt"><span>${state.noSnap.length === 1 ? 'One pair' : state.noSnap.length + ' pairs'} kept apart</span><button class="btn sm" data-act="resnap">Allow again</button></div>` : '')
     + '<div class="opt"><span>Overlay position</span><button class="btn sm" data-act="recenter">Re-centre</button></div>'
     + '<p class="note">Routes come from OSRM (car, bike, walking; no public transport). Address search uses Photon and OpenStreetMap Nominatim. Boundaries: Geoportal Berlin, Stadt Wien (data.wien.gv.at), City of Vancouver, Jerusalem Transportation Master Plan Team (neighbourhoods), OCHA and Bimkom (the 1949 Green Line), OpenStreetMap contributors.</p>';
 }
@@ -1574,10 +1669,12 @@ $('#opts').addEventListener('input', e => {
   const t = e.target, k = t.dataset.opt;
   if (!k) return;
   if (k === 'fill') { state.fill = t.value / 100; drawRole('over'); relabel(); save(); return; }
+  if (k === 'snapSound') { state.snapSound = t.checked; save(); if (t.checked) pop(true); return; }
   state[k] = t.type === 'checkbox' ? t.checked : t.value;
   update();
 });
 $('#opts').addEventListener('click', e => {
+  if (e.target.closest('button[data-act="resnap"]')) { state.noSnap = []; renderOptions(); save(); return; }
   if (!e.target.closest('button[data-act="recenter"]')) return;
   const a = city[state.base].center, b = city[state.over].center;
   glideOverlay({ a: { lat: a[0], lng: a[1] }, b: { lat: b[0], lng: b[1] } });
@@ -2223,14 +2320,15 @@ stage.addEventListener('dblclick', e => {
 let grab = null, swallowClick = false;
 stage.addEventListener('pointerdown', e => {
   if (e.button !== 0 || !e.isPrimary || state.lock || spaceDown || pick || e.target.closest('.hud')) return;
-  const pt = ptOf(e);
-  if (!overHit(pt)) return;
+  const pt = ptOf(e), onTile = tileHit(e);
+  if (!onTile && !overHit(pt)) return;
   e.preventDefault();   // no compat mousedown, so Leaflet never starts a pan
   e.stopPropagation();
   const j = joined();
+  if (spotsOf('base').length && spotsOf('over').length) wakeAudio();
   grab = {
     id: e.pointerId, x: e.clientX, y: e.clientY, pa: CRS.project(L.latLng(state.anchor.a)), b: state.anchor.b, moved: false,
-    reach: JOIN_PX[e.pointerType === 'touch' ? 'coarse' : 'fine'], held: j ? joinKey(j.a, j.b) : null,
+    reach: JOIN_PX[e.pointerType === 'touch' ? 'coarse' : 'fine'], held: j ? joinKey(j.a, j.b) : null, onTile,
   };
   try { stage.setPointerCapture(e.pointerId); } catch (err) { /* the pointer is already gone */ }
 }, true);
@@ -2263,7 +2361,6 @@ stage.addEventListener('pointermove', e => {
       grab.held = key;
       markJoined(true);
       if (pair) {
-        ripple([pair.a.lat, pair.a.lng]);
         if (e.pointerType === 'touch' && navigator.vibrate) navigator.vibrate(8);
         if (!state.joinHinted && e.pointerType === 'mouse') {
           state.joinHinted = grab.hinting = true;
@@ -2274,14 +2371,17 @@ stage.addEventListener('pointermove', e => {
     return;
   }
   const tip = $('#tip');
-  if (e.target.closest('.hud')) { stage.classList.remove('can-grab'); tip.hidden = true; return; }
+  if (e.target.closest('.hud')) { stage.classList.remove('can-grab', 'can-part'); tip.hidden = true; return; }
   const pt = ptOf(e);
-  stage.classList.toggle('can-grab', !state.lock && !spaceDown && !pick && !edit && overHit(pt));
+  const free = !state.lock && !spaceDown && !pick && !edit, onTile = free && tileHit(e);
+  stage.classList.toggle('can-grab', free && !onTile && overHit(pt));
+  stage.classList.toggle('can-part', onTile);
   const u = edit && !pick ? pickAt(edit, pt) : null;
   if (edit) setHover(edit, u);
-  tip.hidden = !u;
-  if (u) {
-    tip.textContent = `${V[edit].c.unitText(u)}: click to ${pickedAll(V[edit], u) ? 'remove' : 'add'}`;
+  const text = u ? `${V[edit].c.unitText(u)}: click to ${pickedAll(V[edit], u) ? 'remove' : 'add'}` : onTile ? 'Click to unsnap; these two won\'t snap again' : '';
+  tip.hidden = !text;
+  if (text) {
+    tip.textContent = text;
     tip.style.left = pt.x + 14 + 'px';
     tip.style.top = pt.y + 14 + 'px';
   }
@@ -2300,7 +2400,9 @@ function endGrab(e) {
     relabel();
     renderPlaces();
     save();
-  } else if (e.type === 'pointerup') mapClick(ptOf(e));
+  } else if (e.type === 'pointerup') {
+    if (g.onTile && !pick && !edit) keepApart(); else mapClick(ptOf(e));
+  }
 }
 stage.addEventListener('pointerup', endGrab);
 stage.addEventListener('pointercancel', endGrab);
