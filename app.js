@@ -2011,7 +2011,6 @@ function renderPlaces() {
     if (empty) { head.removeAttribute('aria-expanded'); head.setAttribute('aria-haspopup', 'dialog'); head.setAttribute('aria-label', 'Points of interest: add a pin or a commute'); }
     else { head.setAttribute('aria-expanded', unfolded); head.removeAttribute('aria-haspopup'); head.removeAttribute('aria-label'); }
     if (empty) head.dataset.tip = 'Points of interest: the pins and commutes you add'; else delete head.dataset.tip;
-    $('#places-count').textContent = rows.length;
     const render = () => { $('#items').innerHTML = items; syncRingButtons(); };
     if (listWas && !body.hidden) flip($('#items'), render); // rows already in view move to their new places
     else { render(); $('#items').dataset.seen = '1'; } // the list fades in as a whole
