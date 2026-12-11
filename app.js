@@ -2313,7 +2313,7 @@ function setPick(p) { // p: { place } for the item in the dialog, or null
   update();
 }
 
-// Map options: a popover that drops from the top right, over the card, growing from its button.
+// Map options: a popover growing from its button, up over the panel (on phones down over the card).
 function toggleOpts(show = $('#opts-pop').hidden) {
   const pop = $('#opts-pop'), btn = $('#opts-btn');
   pop.hidden = !show;
