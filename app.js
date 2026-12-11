@@ -1607,6 +1607,12 @@ function placeField(x, kind, value, hint, mark) {
       <input type="search" class="field ${mark ? '' : 'bare'}" data-place="${kind}" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest" placeholder="${hint}" aria-label="${hint}" value="${esc(value)}" title="${esc(value)}" ${NOFILL}>
       <button class="icon-btn" data-act="pick" data-place="${kind}" aria-label="Pick on the map" data-tip="Pick on the map">${ICON.pin}</button></div>`;
 }
+// Done needs a place: the pin's spot, or both ends of a commute. Words typed but never picked don't count.
+const placed = x => (x.icon ? x.lat != null : !!done(x));
+function syncDone(x) {
+  const b = $('#modal [data-act="save"]');
+  if (b) b.disabled = !placed(x);
+}
 function renderModal() {
   const x = cur();
   if (!x) return;
@@ -1633,6 +1639,7 @@ function renderModal() {
   // Switching city re-renders the dialog; the new badge fades over from the old city's colour.
   const badge = modal.querySelector('.badge'), to = getComputedStyle(badge).backgroundColor;
   if (from && from !== to) play(badge, [{ backgroundColor: from }, { backgroundColor: to }], 280, SNAP);
+  syncDone(x);
 }
 // The dialog steps aside while a point is being picked on the map or areas are being chosen.
 function syncModal() {
@@ -1663,11 +1670,15 @@ function cancelEditor() {
   update();
 }
 function saveEditor() {
-  closeSug();
   const x = draft.data, list = x.icon ? 'pins' : 'commutes';
-  const empty = !x.name && (x.icon ? x.lat == null : !x.from && !x.to);
+  if (!placed(x)) { // Enter in the title field: go on to the place still missing
+    const kind = x.icon ? 'at' : ['from', 'to'].find(k => !x[k]), input = $(`#modal input[data-place="${kind}"]`);
+    if (input) input.focus();
+    return;
+  }
+  closeSug();
   if (!draft.isNew) state[list] = state[list].map(o => (o.id === x.id ? x : o));
-  else if (!empty) state[list].push(x);
+  else state[list].push(x);
   draft = null;
   update();
   if (!x.icon && done(x) && !x.route && !x.token) routeCommute(x);
@@ -1755,6 +1766,7 @@ function setPlace(x, kind, pt) {
   if (cur() === x) {
     const input = $(`#modal input[data-place="${kind}"]`);
     if (input) { input.value = pt.label; input.title = pt.label; }
+    syncDone(x);
   }
   refreshItem(x);
   if (kind !== 'at') routeCommute(x);
@@ -1942,9 +1954,26 @@ $('#modal').addEventListener('click', e => {
     cancelEditor();
   } else if (act === 'city') {
     if (x.city === t.dataset.city) return;
+    // A picked place belongs to the old city, so it goes. Words typed but never picked stay, and
+    // are searched for again in the new city: you may have started typing in the wrong one.
+    const kinds = x.icon ? ['at'] : ['from', 'to'], typed = {};
+    for (const k of kinds) {
+      const v = $(`#modal input[data-place="${k}"]`).value, picked = x.icon ? (x.lat != null ? x.label : '') : (x[k] ? x[k].label : '');
+      if (v.trim() && v !== picked) typed[k] = v;
+    }
     x.city = t.dataset.city;
     if (x.icon) Object.assign(x, { lat: null, lng: null, label: '' }); else x.from = x.to = x.route = null;
+    clearTimeout(suggest.timer);
+    closeSug();
     renderModal();
+    for (const [k, v] of Object.entries(typed)) Object.assign($(`#modal input[data-place="${k}"]`), { value: v, title: v });
+    const k = kinds.find(k => typed[k]);
+    if (k) {
+      const input = $(`#modal input[data-place="${k}"]`), q = input.value.trim();
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+      if (q.length >= 3) suggestPlaces(x, k, q, input);
+    }
   } else if (act === 'mode') {
     x.mode = t.dataset.mode;
     x.route = null;
