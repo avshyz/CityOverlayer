@@ -248,9 +248,9 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
   border: 2px solid #fff;
   border-radius: 10px;
   color: #fff;
-  /* each city's colour holds under its own icon; they blend only across the middle third */
-  background: linear-gradient(90deg, var(--a) 32%, var(--b) 68%);
-  background: linear-gradient(90deg in oklch, var(--a) 32%, var(--b) 68%);
+  /* each city's colour holds under its own icon; they blend (in Oklab) only across the middle */
+  background: linear-gradient(90deg, var(--a) 30%, var(--b) 70%);
+  background: linear-gradient(90deg in oklab, var(--a) 30%, var(--b) 70%);
   box-shadow: 0 1px 4px rgba(16, 24, 40, 0.4);
 }
 .lbl.jointile i { display: grid; place-items: center; width: 14px; height: 14px; flex: none; font-style: normal; }
@@ -267,8 +267,8 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 .lbl.jointile.same span {
   width: 32px;
   height: 32px;
-  background: linear-gradient(135deg, var(--a) 32%, var(--b) 68%);
-  background: linear-gradient(135deg in oklch, var(--a) 32%, var(--b) 68%);
+  background: linear-gradient(135deg, var(--a) 30%, var(--b) 70%);
+  background: linear-gradient(135deg in oklab, var(--a) 30%, var(--b) 70%);
 }
 .lbl.jointile.same i, .lbl.jointile.same svg { width: 16px; height: 16px; }
 .lbl.jointile.same b { font-size: 12.5px; }

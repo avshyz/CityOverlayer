@@ -63,7 +63,7 @@ const PIN_ICONS = {
 
 const CITIES = {
   berlin: {
-    name: 'Berlin', code: 'BER', center: [52.5219, 13.4132],
+    name: 'Berlin', code: 'BER', country: 'Germany', center: [52.5219, 13.4132],
     presets: [
       { id: 'all', label: 'All of Berlin', test: () => true },
       { id: 'ring', label: 'Inside the S-Bahn ring', test: u => u.inRing },
@@ -72,7 +72,7 @@ const CITIES = {
     listGroup: u => u.group,
   },
   vienna: {
-    name: 'Vienna', code: 'VIE', center: [48.2085, 16.3731],
+    name: 'Vienna', code: 'VIE', country: 'Austria', center: [48.2085, 16.3731],
     presets: [
       { id: 'all', label: 'All of Vienna', test: () => true },
       { id: 'inner', label: 'Inner districts (1–9)', test: u => u.num <= 9 },
@@ -81,7 +81,7 @@ const CITIES = {
     unitText: u => `${u.num}. ${u.name}`,
   },
   telaviv: {
-    name: 'Tel Aviv', code: 'TLV', center: [32.0779, 34.7741],
+    name: 'Tel Aviv', code: 'TLV', country: 'Israel', center: [32.0779, 34.7741],
     presets: [
       { id: 'proper', label: 'Tel Aviv–Yafo proper', test: u => u.tier === 'tlv' },
       { id: 'inner', label: 'Tel Aviv + inner ring', test: u => u.tier === 'tlv' || TLV_INNER.has(u.name) },
@@ -91,7 +91,7 @@ const CITIES = {
     listGroup: u => TLV_TIER[u.tier],
   },
   haifa: {
-    name: 'Haifa', code: 'HFA', center: [32.8184, 34.9988],
+    name: 'Haifa', code: 'HFA', country: 'Israel', center: [32.8184, 34.9988],
     presets: [
       { id: 'proper', label: 'Haifa proper', test: u => u.tier === 'haifa' },
       { id: 'krayot', label: 'Haifa + the Krayot', test: u => u.tier !== 'ring' },
@@ -100,23 +100,23 @@ const CITIES = {
     listGroup: u => HAIFA_TIER[u.tier],
   },
   ashdod: {
-    name: 'Ashdod', code: 'ASH', center: [31.7925, 34.6455],
+    name: 'Ashdod', code: 'ASH', country: 'Israel', center: [31.7925, 34.6455],
     presets: [{ id: 'all', label: 'All of Ashdod', test: () => true }],
   },
   weimar: {
-    name: 'Weimar', code: 'WEI', center: [50.9795, 11.3297],
+    name: 'Weimar', code: 'WEI', country: 'Germany', center: [50.9795, 11.3297],
     presets: [{ id: 'all', label: 'All of Weimar', test: () => true }],
   },
   greifswald: {
-    name: 'Greifswald', code: 'HGW', center: [54.0960, 13.3780],
+    name: 'Greifswald', code: 'HGW', country: 'Germany', center: [54.0960, 13.3780],
     presets: [{ id: 'all', label: 'All of Greifswald', test: () => true }],
   },
   rehovot: {
-    name: 'Rehovot', code: 'REH', center: [31.8946, 34.8093],
+    name: 'Rehovot', code: 'REH', country: 'Israel', center: [31.8946, 34.8093],
     presets: [{ id: 'all', label: 'All of Rehovot', test: () => true }],
   },
   vancouver: {
-    name: 'Vancouver', code: 'YVR', center: [49.2827, -123.1207],
+    name: 'Vancouver', code: 'YVR', country: 'Canada', center: [49.2827, -123.1207],
     presets: [
       { id: 'proper', label: 'City of Vancouver', test: u => u.tier === 'city' },
       { id: 'downtown', label: 'Downtown & West End', test: u => u.name === 'Downtown' || u.name === 'West End' },
@@ -125,7 +125,7 @@ const CITIES = {
     listGroup: u => (u.tier === 'city' ? 'City of Vancouver' : 'Neighbouring cities'),
   },
   jerusalem: {
-    name: 'Jerusalem', code: 'JLM', center: [31.7820, 35.2196],
+    name: 'Jerusalem', code: 'JLM', country: 'Israel', center: [31.7820, 35.2196],
     presets: [
       { id: 'all', label: 'All of Jerusalem', test: () => true },
       // the ring is the western city: the Israeli side of the 1949 armistice line (no-man's land and Mount Scopus not in it)
@@ -1288,6 +1288,16 @@ const glyphSquare = (role, big, side) => (big
   ? { transform: 'translate(0px, 0px) scale(1)', backgroundColor: `rgba(${GLYPH_RGB[role]}, 0.14)`, zIndex: 0 }
   : { transform: `translate(6px, -6px) scale(${(side / 42).toFixed(3)})`, backgroundColor: `rgba(${GLYPH_RGB[role]}, 1)`, zIndex: 1 });
 const cssText = o => Object.entries(o).map(([k, v]) => `${k.replace(/[A-Z]/g, m => '-' + m.toLowerCase())}:${v}`).join(';');
+// The city list is grouped by country, countries and their cities each in alphabetical order.
+const BY_COUNTRY = (() => {
+  const m = new Map();
+  for (const c of Object.values(city).sort((a, b) => a.country.localeCompare(b.country) || a.name.localeCompare(b.name))) {
+    if (!m.has(c.country)) m.set(c.country, []);
+    m.get(c.country).push(c);
+  }
+  return [...m];
+})();
+const cityOptions = sel => BY_COUNTRY.map(([country, cs]) => `<optgroup label="${country}">${cs.map(o => `<option value="${o.id}" ${o.id === sel ? 'selected' : ''}>${o.name}</option>`).join('')}</optgroup>`).join('');
 let lastHero = null, shown = null, lastStat = null;
 function renderCities() {
   const a = V.base, b = V.over;
@@ -1308,7 +1318,7 @@ function renderCities() {
     const current = custom ? `Custom, ${v.eff.length} ${v.eff.length === 1 ? 'area' : 'areas'}` : c.presets.find(p => p.id === s.preset).label;
     return `<div class="city ${role}" data-role="${role}" data-flip="card-${keyOf(role)}">
       <div class="city-top"><span class="role-ic" role="img" aria-label="${ROLE_NAME[role]}" data-tip="${ROLE_TIP[role]}">${ICON[role]}</span>
-        <select class="sel name" data-act="city" aria-label="${ROLE_NAME[role]} city">${Object.values(city).map(o => `<option value="${o.id}" ${o.id === c.id ? 'selected' : ''}>${o.name}</option>`).join('')}</select>
+        <select class="sel name" data-act="city" aria-label="${ROLE_NAME[role]} city">${cityOptions(c.id)}</select>
         <div class="seg icons" data-key="preset-${keyOf(role)}" role="group" aria-label="What counts as ${c.name}">
           <button data-act="edit" class="${custom ? 'on' : ''}" data-tip="Pick areas yourself" aria-label="Pick areas yourself">${ICON.edit}</button>
           ${c.presets.map((p, i) => `<button data-act="preset" data-preset="${p.id}" class="${s.preset === p.id ? 'on' : ''}" data-tip="${esc(p.label)}, ${fmtKm2(p.area)}" aria-label="${esc(p.label)}">${extentIcon(i, c.presets.length)}</button>`).join('')}</div></div>
