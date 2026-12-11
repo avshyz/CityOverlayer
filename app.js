@@ -1486,13 +1486,9 @@ const px = n => +n.toFixed(2) + 'px';
 function glyphLayout(stat, bigRole, r) {
   const s = Math.max(G.min, Math.sqrt(1 / r)), smallRole = bigRole === 'base' ? 'over' : 'base', figs = {};
   if (stat !== 'pop') {
-    // Squares of nearly equal size would hide each other, so as the ratio nears 1 the pair fans out into two
-    // overlapping cards: the larger shrinks towards the top right, the smaller sticks out at the bottom left.
-    // Both stay to scale; the fan grows smoothly from nothing at about 2× to 10px at 1×.
-    const k = Math.min(1, Math.max(0, (s - 0.7) / 0.3)), fan = 10 * k * k, big = (G.size - fan) / G.size;
-    const inset = Math.min(5, 21 * (1 - s)) * (1 - k);
-    figs[bigRole] = { t: `translate(${px(fan)}, ${px(-fan)}) scale(${+big.toFixed(4)})`, solid: false, z: 1 };
-    figs[smallRole] = { t: `translate(${px(inset)}, ${px(-inset)}) scale(${+(big * s).toFixed(4)})`, solid: true, z: 2 };
+    const inset = Math.min(5, 21 * (1 - s));
+    figs[bigRole] = { t: 'translate(0px, 0px) scale(1)', solid: false, z: 1 };
+    figs[smallRole] = { t: `translate(${px(inset)}, ${px(-inset)}) scale(${+s.toFixed(4)})`, solid: true, z: 2 };
     return { shape: 'square', bigRole, figs };
   }
   // the larger person as big as fits beside the smaller one; the pair centred in the square
