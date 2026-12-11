@@ -181,8 +181,8 @@ const CITIES = {
     presets: [
       { id: 'all', label: 'All of Leipzig', test: () => true },
       { id: 'mitte', label: 'Mitte district only', test: u => u.group === 'Mitte' },
-      // the Ortsteil inside the Promenadenring, the ring road that runs where the town walls stood
-      { id: 'zentrum', label: 'Zentrum only (the old town)', test: u => u.name === 'Zentrum' },
+      // the old town is the Ortsteil Zentrum: what lies inside the Promenadenring, the ring road where the town walls stood
+      { id: 'altstadt', label: 'Altstadt only', test: u => u.name === 'Zentrum' },
     ],
     listGroup: u => u.group,
   },
