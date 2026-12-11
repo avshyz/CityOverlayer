@@ -725,6 +725,9 @@ input.field { -webkit-appearance: none; appearance: none; }
 }
 .add-to svg { width: 16px; height: 16px; color: var(--ink-3); transition: transform 0.3s var(--spring); }
 .add-to small { margin-left: auto; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 450; color: var(--ink-3); }
+/* these morph the moment they are tapped; a phone's tap highlight would smear across the change */
+.add-to, .end .icon-btn[data-act="to-pin"], #places-top button { -webkit-tap-highlight-color: transparent; }
+@media (max-width: 360px) { .add-to small { display: none; } } /* no room for the hint beside the label */
 @media (hover: hover) { .add-to:hover { border-color: #b9c0c9; background: var(--soft); color: var(--ink); } .add-to:hover svg { transform: rotate(90deg); } }
 /* suggestions: a dropdown that floats under its field */
 #suggest {
