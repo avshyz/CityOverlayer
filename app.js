@@ -1521,7 +1521,7 @@ const statOf = v => v[state.stat];
 const GLYPH_RGB = { base: '37, 99, 235', over: '234, 88, 12' };
 const G = { size: 42, min: 4 / 42, gap: 4, personW: 32, personX: 5, personH: 41, even: 1.3 };
 // A head waits until the shoulders have formed (headDelay) or stood up (headEnter), then pops on with a quick overshoot.
-const GDUR = { move: 520, paint: 320, morph: 380, head: 360, headDelay: 340, headOut: 180, enter: 560, enterLag: 90, headEnter: 240, exit: 200 };
+const GDUR = { move: 520, paint: 320, morph: 380, head: 360, headDelay: 260, headOut: 180, enter: 560, enterLag: 90, headEnter: 180, exit: 200 };
 const POP = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
 const corners = (top, bottom) => ({ borderTopLeftRadius: top, borderTopRightRadius: top, borderBottomRightRadius: bottom, borderBottomLeftRadius: bottom });
 const SHAPE = { // each inside its figure's 42px box; a person is a head over rounded shoulders
