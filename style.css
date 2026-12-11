@@ -262,6 +262,21 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 @keyframes join-in { from { width: 28px; height: 28px; border-radius: 14px; } }
 @keyframes join-a { from { transform: translateX(11.5px); } }
 @keyframes join-b { from { transform: translateX(-11.5px); } }
+/* the same icon in both cities: shown once, on a square tile whose colours run corner to corner */
+.lbl.jointile.same span {
+  width: 32px;
+  height: 32px;
+  background: linear-gradient(135deg, var(--a), var(--b));
+  background: linear-gradient(135deg in oklch, var(--a), var(--b));
+}
+.lbl.jointile.same i, .lbl.jointile.same svg { width: 16px; height: 16px; }
+.lbl.jointile.same b { font-size: 12.5px; }
+.lbl.jointile.same.morph i { animation: join-pop 0.5s var(--spring); }
+@keyframes join-pop { from { transform: scale(0.8); } }
+/* and a title both pins share is written once, in neither city's colour */
+.lbl.pinname span { transition: opacity 0.12s; }
+.lbl.pinname.dup span { opacity: 0; }
+.lbl.pinname.both span { color: var(--ink); }
 .lbl.jointile.leaving span { animation: join-out 0.15s ease-in forwards; }
 @keyframes join-out { to { width: 28px; height: 28px; border-radius: 14px; opacity: 0; } }
 /* the moment two spots snap together: a ring in both cities' colours spreads out from them */

@@ -1168,15 +1168,25 @@ function spotIcon(role, s) {
   return c ? `<b>${sameSpot(c.from, s) ? 'A' : 'B'}</b>` : PIN_ICONS.pin;
 }
 // A joined pair shows as one rounded tile carrying both icons, the base city's on the left, in place
-// of the two markers. morph: it has just snapped, so the two circles visibly merge into the tile (or,
-// when the pair lets go, the tile shrinks away).
+// of the two markers. Two spots with the same icon are the same kind of place in both cities, so that
+// icon shows once, on a square tile; two pins with the same title show it once too.
+// morph: it has just snapped, so the two circles visibly merge into the tile (or, when the pair lets
+// go, the tile shrinks away).
 const joinG = L.layerGroup().addTo(mapT);
 let joinTile = null; // { key, m }
 function markJoined(morph) {
   const j = joined(), key = j && joinKey(j.a, j.b);
+  const pa = j && state.pins.find(p => p.city === state.base && sameSpot(p, j.a));
+  const pb = j && state.pins.find(p => p.city === state.over && sameSpot(p, j.b));
+  const oneName = !!pa && !!pb && pinTitle(pa).trim().toLowerCase() === pinTitle(pb).trim().toLowerCase();
   for (const it of chipItems) {
-    const el = it.spot && it.m.getElement();
-    if (el) el.classList.toggle('joined', !!j && sameSpot(it.spot, it.conv ? j.b : j.a));
+    const el = it.m.getElement();
+    if (!el) continue;
+    if (it.spot) el.classList.toggle('joined', !!j && sameSpot(it.spot, it.conv ? j.b : j.a));
+    if (it.namePin) {
+      el.classList.toggle('dup', oneName && it.namePin === pb); // the overlay's copy steps back
+      el.classList.toggle('both', oneName && it.namePin === pa); // the base's names both
+    }
   }
   if (joinTile && (joinTile.key !== key || !morph)) {
     const old = joinTile.m, el = morph && !key && !REDUCED && old.getElement();
@@ -1184,8 +1194,9 @@ function markJoined(morph) {
     if (el) { el.classList.add('leaving'); setTimeout(() => old.remove(), 160); } else old.remove();
   }
   if (j && !joinTile) {
-    const html = `<span><i>${spotIcon('base', j.a)}</i><i>${spotIcon('over', j.b)}</i></span>`;
-    const icon = L.divIcon({ className: 'lbl jointile' + (morph ? ' morph' : ''), html, iconSize: [0, 0] });
+    const ia = spotIcon('base', j.a), ib = spotIcon('over', j.b), same = ia === ib;
+    const html = same ? `<span><i>${ia}</i></span>` : `<span><i>${ia}</i><i>${ib}</i></span>`;
+    const icon = L.divIcon({ className: 'lbl jointile' + (same ? ' same' : '') + (morph ? ' morph' : ''), html, iconSize: [0, 0] });
     joinTile = { key, m: L.marker([j.a.lat, j.a.lng], { interactive: false, keyboard: false, icon }).addTo(joinG) };
   }
 }
@@ -1223,7 +1234,7 @@ function drawPlaces() {
     const role = roleOf(p.city);
     if (!role || p.lat == null) continue;
     top(role, PIN_ICONS[p.icon] || PIN_ICONS.pin, 'pinm', [p.lng, p.lat], { rank: 10, fixed: true, spot: p });
-    if (pinTitle(p) !== 'New pin') top(role, esc(pinTitle(p)), 'pinname', [p.lng, p.lat], { rank: 8, must: true, offs: [[0, 27], [0, -27], ['r', 0], ['l', 0]] });
+    if (pinTitle(p) !== 'New pin') top(role, esc(pinTitle(p)), 'pinname', [p.lng, p.lat], { rank: 8, must: true, offs: [[0, 27], [0, -27], ['r', 0], ['l', 0]], namePin: p });
   }
   relabel();
   markJoined();
