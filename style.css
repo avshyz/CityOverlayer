@@ -23,8 +23,10 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 /* phones: no pull-to-refresh, and a double-tap never zooms the page (on the map it zooms the map);
-   pinching the page still works outside the map. The map's own touch-action (none) still applies. */
-html, body { overscroll-behavior: none; }
+   pinching the page still works outside the map. The map's own touch-action (none) still applies.
+   contain, not none: it already stops pull-to-refresh, and Chrome reads the root's value for the rubber band of
+   every scroller on the page, so none would also flatten the bounce of the sheet on phones. */
+html, body { overscroll-behavior: contain; }
 * { touch-action: manipulation; }
 body {
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
