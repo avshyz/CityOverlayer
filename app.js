@@ -63,7 +63,7 @@ const PIN_ICONS = {
 
 const CITIES = {
   berlin: {
-    name: 'Berlin', center: [52.5219, 13.4132],
+    name: 'Berlin', code: 'BER', center: [52.5219, 13.4132],
     presets: [
       { id: 'all', label: 'All of Berlin', test: () => true },
       { id: 'ring', label: 'Inside the S-Bahn ring', test: u => u.inRing },
@@ -72,7 +72,7 @@ const CITIES = {
     listGroup: u => u.group,
   },
   vienna: {
-    name: 'Vienna', center: [48.2085, 16.3731],
+    name: 'Vienna', code: 'VIE', center: [48.2085, 16.3731],
     presets: [
       { id: 'all', label: 'All of Vienna', test: () => true },
       { id: 'inner', label: 'Inner districts (1–9)', test: u => u.num <= 9 },
@@ -81,7 +81,7 @@ const CITIES = {
     unitText: u => `${u.num}. ${u.name}`,
   },
   telaviv: {
-    name: 'Tel Aviv', center: [32.0779, 34.7741],
+    name: 'Tel Aviv', code: 'TLV', center: [32.0779, 34.7741],
     presets: [
       { id: 'proper', label: 'Tel Aviv–Yafo proper', test: u => u.tier === 'tlv' },
       { id: 'inner', label: 'Tel Aviv + inner ring', test: u => u.tier === 'tlv' || TLV_INNER.has(u.name) },
@@ -91,7 +91,7 @@ const CITIES = {
     listGroup: u => TLV_TIER[u.tier],
   },
   haifa: {
-    name: 'Haifa', center: [32.8184, 34.9988],
+    name: 'Haifa', code: 'HFA', center: [32.8184, 34.9988],
     presets: [
       { id: 'proper', label: 'Haifa proper', test: u => u.tier === 'haifa' },
       { id: 'krayot', label: 'Haifa + the Krayot', test: u => u.tier !== 'ring' },
@@ -100,23 +100,23 @@ const CITIES = {
     listGroup: u => HAIFA_TIER[u.tier],
   },
   ashdod: {
-    name: 'Ashdod', center: [31.7925, 34.6455],
+    name: 'Ashdod', code: 'ASH', center: [31.7925, 34.6455],
     presets: [{ id: 'all', label: 'All of Ashdod', test: () => true }],
   },
   weimar: {
-    name: 'Weimar', center: [50.9795, 11.3297],
+    name: 'Weimar', code: 'WEI', center: [50.9795, 11.3297],
     presets: [{ id: 'all', label: 'All of Weimar', test: () => true }],
   },
   greifswald: {
-    name: 'Greifswald', center: [54.0960, 13.3780],
+    name: 'Greifswald', code: 'HGW', center: [54.0960, 13.3780],
     presets: [{ id: 'all', label: 'All of Greifswald', test: () => true }],
   },
   rehovot: {
-    name: 'Rehovot', center: [31.8946, 34.8093],
+    name: 'Rehovot', code: 'REH', center: [31.8946, 34.8093],
     presets: [{ id: 'all', label: 'All of Rehovot', test: () => true }],
   },
   vancouver: {
-    name: 'Vancouver', center: [49.2827, -123.1207],
+    name: 'Vancouver', code: 'YVR', center: [49.2827, -123.1207],
     presets: [
       { id: 'proper', label: 'City of Vancouver', test: u => u.tier === 'city' },
       { id: 'downtown', label: 'Downtown & West End', test: u => u.name === 'Downtown' || u.name === 'West End' },
@@ -125,7 +125,7 @@ const CITIES = {
     listGroup: u => (u.tier === 'city' ? 'City of Vancouver' : 'Neighbouring cities'),
   },
   jerusalem: {
-    name: 'Jerusalem', center: [31.7820, 35.2196],
+    name: 'Jerusalem', code: 'JLM', center: [31.7820, 35.2196],
     presets: [
       { id: 'all', label: 'All of Jerusalem', test: () => true },
       // the ring is the western city: the Israeli side of the 1949 armistice line (no-man's land and Mount Scopus not in it)
@@ -1169,7 +1169,8 @@ function spotIcon(role, s) {
 }
 // A joined pair shows as one rounded tile carrying both icons, the base city's on the left, in place
 // of the two markers. Two spots with the same icon are the same kind of place in both cities, so that
-// icon shows once, on a square tile; two pins with the same title show it once too.
+// icon shows once, on a square tile; two pins with the same title add their cities' codes to it
+// (Home BER, Home TLV), so the names say which is which.
 // morph: it has just snapped, so the two circles visibly merge into the tile (or, when the pair lets
 // go, the tile shrinks away).
 const joinG = L.layerGroup().addTo(mapT);
@@ -1178,14 +1179,14 @@ function markJoined(morph) {
   const j = joined(), key = j && joinKey(j.a, j.b);
   const pa = j && state.pins.find(p => p.city === state.base && sameSpot(p, j.a));
   const pb = j && state.pins.find(p => p.city === state.over && sameSpot(p, j.b));
-  const oneName = !!pa && !!pb && pinTitle(pa).trim().toLowerCase() === pinTitle(pb).trim().toLowerCase();
+  const twins = !!pa && !!pb && pinTitle(pa).trim().toLowerCase() === pinTitle(pb).trim().toLowerCase();
   for (const it of chipItems) {
     const el = it.m.getElement();
     if (!el) continue;
     if (it.spot) el.classList.toggle('joined', !!j && sameSpot(it.spot, it.conv ? j.b : j.a));
-    if (it.namePin) {
-      el.classList.toggle('dup', oneName && it.namePin === pb); // the overlay's copy steps back
-      el.classList.toggle('both', oneName && it.namePin === pa); // the base's names both
+    if (it.namePin && el.classList.toggle('twin', twins && (it.namePin === pa || it.namePin === pb)) !== !!it.twin) {
+      it.twin = !it.twin;
+      it.w = 0; // its width changed: measure it again when it is next placed
     }
   }
   if (joinTile && (joinTile.key !== key || !morph)) {
@@ -1234,10 +1235,10 @@ function drawPlaces() {
     const role = roleOf(p.city);
     if (!role || p.lat == null) continue;
     top(role, PIN_ICONS[p.icon] || PIN_ICONS.pin, 'pinm', [p.lng, p.lat], { rank: 10, fixed: true, spot: p });
-    if (pinTitle(p) !== 'New pin') top(role, esc(pinTitle(p)), 'pinname', [p.lng, p.lat], { rank: 8, must: true, offs: [[0, 27], [0, -27], ['r', 0], ['l', 0]], namePin: p });
+    if (pinTitle(p) !== 'New pin') top(role, `${esc(pinTitle(p))}<small>${city[p.city].code}</small>`, 'pinname', [p.lng, p.lat], { rank: 8, must: true, offs: [[0, 27], [0, -27], ['r', 0], ['l', 0]], namePin: p });
   }
+  markJoined(); // first, so the names are measured with their city codes shown or hidden
   relabel();
-  markJoined();
 }
 
 const drawnAs = { base: null, over: null }; // which city was last drawn in each role

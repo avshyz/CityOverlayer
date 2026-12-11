@@ -248,8 +248,9 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
   border: 2px solid #fff;
   border-radius: 10px;
   color: #fff;
-  background: linear-gradient(90deg, var(--a), var(--b));
-  background: linear-gradient(90deg in oklch, var(--a), var(--b));
+  /* each city's colour holds under its own icon; they blend only across the middle third */
+  background: linear-gradient(90deg, var(--a) 32%, var(--b) 68%);
+  background: linear-gradient(90deg in oklch, var(--a) 32%, var(--b) 68%);
   box-shadow: 0 1px 4px rgba(16, 24, 40, 0.4);
 }
 .lbl.jointile i { display: grid; place-items: center; width: 14px; height: 14px; flex: none; font-style: normal; }
@@ -266,17 +267,16 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 .lbl.jointile.same span {
   width: 32px;
   height: 32px;
-  background: linear-gradient(135deg, var(--a), var(--b));
-  background: linear-gradient(135deg in oklch, var(--a), var(--b));
+  background: linear-gradient(135deg, var(--a) 32%, var(--b) 68%);
+  background: linear-gradient(135deg in oklch, var(--a) 32%, var(--b) 68%);
 }
 .lbl.jointile.same i, .lbl.jointile.same svg { width: 16px; height: 16px; }
 .lbl.jointile.same b { font-size: 12.5px; }
 .lbl.jointile.same.morph i { animation: join-pop 0.5s var(--spring); }
 @keyframes join-pop { from { transform: scale(0.8); } }
-/* and a title both pins share is written once, in neither city's colour */
-.lbl.pinname span { transition: opacity 0.12s; }
-.lbl.pinname.dup span { opacity: 0; }
-.lbl.pinname.both span { color: var(--ink); }
+/* two joined pins with the same title: each adds its city's code (Home BER, Home TLV) */
+.lbl.pinname small { display: none; margin-left: 0.32em; font-size: 9.5px; font-weight: 760; letter-spacing: 0.05em; }
+.lbl.pinname.twin small { display: inline; }
 .lbl.jointile.leaving span { animation: join-out 0.15s ease-in forwards; }
 @keyframes join-out { to { width: 28px; height: 28px; border-radius: 14px; opacity: 0; } }
 /* the moment two spots snap together: a ring in both cities' colours spreads out from them */
