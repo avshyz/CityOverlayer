@@ -293,6 +293,7 @@ CITIES = {  # each loads only when its city is fetched, so RAW_DIR needs just th
     "weimar": lambda: [("w1", f["geometry"]) for f in load("weimar.json")],
     "greifswald": lambda: [("g1", f["geometry"]) for f in load("greifswald.json")],
     "rehovot": lambda: [("r1", f["geometry"]) for f in load("rehovot.json")],
+    "eshhar": lambda: [("e1", f["geometry"]) for f in load("eshhar.json")],
     "whistler": lambda: [("wh1", f["geometry"]) for f in load("whistler.json")],
     "vancouver": lambda: [(f["properties"]["id"], f["geometry"]) for f in load("van_all.json")],
     "jerusalem": lambda: [(f["properties"]["id"], f["geometry"]) for f in load("jer_all.json")],
@@ -300,6 +301,9 @@ CITIES = {  # each loads only when its city is fetched, so RAW_DIR needs just th
 ONLY = sys.argv[3].split(",") if len(sys.argv) > 3 else list(CITIES)  # optional: just these cities
 # a city with a ring also gets "bi", its built-up land inside the ring: Berlin's S-Bahn ring, West Jerusalem
 RINGS = {"berlin": "berlin_uz.json", "jerusalem": "jer_west.json"}
+# villages with no built land use mapped, only the village itself as an area: that area is taken as built
+# (minus the open land mapped inside it, as everywhere else)
+OUTLINE_BUILT = {"eshhar"}
 
 BUILT_FILE, SHAPES_FILE = os.path.join(RAW, "built.json"), os.path.join(RAW, "built_shapes.json")
 out = json.load(open(BUILT_FILE)) if os.path.exists(BUILT_FILE) and len(ONLY) < len(CITIES) else {}
@@ -325,6 +329,12 @@ for city, units in CITIES.items():
                 for row, a, b in spans(grid, y0, h):
                     a, b = max(a, 0), min(b, w - 1)
                     if b >= a: target[row][a:b + 1] = b"\x01" * (b - a + 1)
+    if city in OUTLINE_BUILT:
+        for _, geom in units:
+            for poly in polys_of(geom):
+                for row, a, b in spans([[(gx(p[0]) - x0, gy(p[1])) for p in r] for r in poly], y0, h):
+                    a, b = max(a, 0), min(b, w - 1)
+                    if b >= a: built[row][a:b + 1] = b"\x01" * (b - a + 1)
     built = [bytearray(1 if s and not o else 0 for s, o in zip(br, orow)) for br, orow in zip(built, openg)]
     rows = tidy(built, w)
     built = from_bits(rows, w)   # the figures count the same tidied cells the shapes are drawn from
