@@ -24,7 +24,9 @@ Leaflet and polygon-clipping load from unpkg. On phones the panel is a swipeable
 [Silk](https://silkhq.com), a React library: phones alone load React and Silk, from esm.sh, and
 without them the panel is a plain sheet. Silk is used under its free non-commercial license
 (https://silkhq.com/terms), which also rules out keeping a copy of it in this repository; any
-commercial use of the site needs a Silk commercial license.
+commercial use of the site needs a Silk commercial license. Figures that change (a city's size, the ratio)
+roll to their new values with [NumberFlow](https://number-flow.barvian.me) (MIT), also from esm.sh; without
+it they change in place.
 
 ## Deploy
 

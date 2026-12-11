@@ -501,9 +501,9 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 .city-top .seg.leaving { position: absolute; right: 0; pointer-events: none; }
 .city .seg.icons button { width: 30px; }
 .km { margin-left: auto; font-size: 18px; font-weight: 680; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.km small { display: inline-block; font-size: 12px; font-weight: 500; color: var(--ink-3); letter-spacing: 0; white-space: pre; }
-.km .built { display: inline-block; overflow: hidden; vertical-align: bottom; white-space: pre; }
-.km .built.off { width: 0; opacity: 0; }
+/* the unit after the figure: a part of the figure's NumberFlow element once that has loaded, and plain text till then */
+.km number-flow::part(suffix), .km small { font-size: 12px; font-weight: 500; color: var(--ink-3); letter-spacing: 0; }
+.km small { white-space: pre; }
 .city-sub { position: relative; display: flex; align-items: baseline; gap: 10px; margin-top: 6px; }
 .city-sub .current { padding: 0; }
 .divider { position: relative; height: 0; border-top: 1px solid var(--line); }
