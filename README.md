@@ -21,7 +21,9 @@ then open http://localhost:8765.
 ## Data
 
 - Boundaries: Geoportal Berlin (ALKIS Ortsteile, Umweltzone), Stadt Wien (data.wien.gv.at),
-  OpenStreetMap contributors (Israeli municipalities, Weimar) via Nominatim.
+  City of Vancouver open data (local areas), the Jerusalem Transportation Master Plan Team
+  (Jerusalem's neighbourhoods, ArcGIS Online), OpenStreetMap contributors (Israeli
+  municipalities, Weimar, Greifswald, Vancouver's neighbours) via Nominatim.
 - Coastline and built-up land: OpenStreetMap data from OpenFreeMap vector tiles.
 - Built-up area is an estimate: land mapped as residential, commercial, industrial, retail,
   institutional or railway, minus mapped parks, woods and water.

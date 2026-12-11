@@ -294,7 +294,7 @@ CITIES = {  # each loads only when its city is fetched, so RAW_DIR needs just th
     "greifswald": lambda: [("g1", f["geometry"]) for f in load("greifswald.json")],
     "rehovot": lambda: [("r1", f["geometry"]) for f in load("rehovot.json")],
     "vancouver": lambda: [(f["properties"]["id"], f["geometry"]) for f in load("van_all.json")],
-    "jerusalem": lambda: [("j1", f["geometry"]) for f in load("jerusalem.json")],
+    "jerusalem": lambda: [(f["properties"]["id"], f["geometry"]) for f in load("jer_all.json")],
 }
 ONLY = sys.argv[3].split(",") if len(sys.argv) > 3 else list(CITIES)  # optional: just these cities
 RING = [poly for f in load("berlin_uz.json") for poly in polys_of(f["geometry"])] if "berlin" in ONLY else []

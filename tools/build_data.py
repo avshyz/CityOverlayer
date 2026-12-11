@@ -13,7 +13,7 @@ RAW_DIR must hold:
   greifswald.json        OSM admin boundary of Greifswald
   rehovot.json           OSM admin boundary of Rehovot (the Rehovot feature of il_munis.json)
   van_all.json           Vancouver's 22 local areas and its neighbouring municipalities (tools/fetch_vancouver.py)
-  jerusalem.json         OSM admin boundary of Jerusalem (tools/fetch_boundary.py RAW_DIR jerusalem=1381350)
+  jer_all.json           Jerusalem's neighbourhoods fitted to its municipal boundary (tools/fetch_jerusalem.py)
   built.json             built-up km2 per district from OSM land use (tools/fetch_built.py), optional
   sea_<city>.json        ocean polygons from OpenFreeMap vector tiles (OSM data), for the coastal cities
 
@@ -275,7 +275,9 @@ if want("vancouver"):
                         "tier": f["properties"]["tier"], "polys": polys_of(f["geometry"])} for f in load("van_all.json")])
     write("vancouver", {"units": vancouver, "sea": sea("vancouver")})
 
-# Jerusalem (the municipality)
+# Jerusalem: 115 neighbourhoods and the open land that is in none of them
 if want("jerusalem"):
-    jerusalem = build([{"id": "j1", "name": "Jerusalem", "group": "Jerusalem", "polys": polys_of(f["geometry"])} for f in load("jerusalem.json")])
+    jerusalem = build([{"id": f["properties"]["id"], "name": f["properties"]["name"], "he": f["properties"]["he"],
+                        "group": f["properties"]["name"], "tier": f["properties"]["tier"], "polys": polys_of(f["geometry"])}
+                       for f in load("jer_all.json")])
     write("jerusalem", {"units": jerusalem})
