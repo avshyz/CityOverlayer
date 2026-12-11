@@ -448,7 +448,7 @@ const roleOf = cid => (cid === state.base ? 'base' : cid === state.over ? 'over'
 // ---------- maps ----------
 const common = { zoomControl: false, attributionControl: false, zoomAnimation: false, fadeAnimation: false, markerZoomAnimation: false, boxZoom: false, keyboard: false };
 const slave = { ...common, zoomSnap: 0, minZoom: 0, maxZoom: 24, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, touchZoom: false };
-const mapA = L.map('mapA', { ...common, zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 100, minZoom: 7, maxZoom: 18, doubleClickZoom: false });
+const mapA = L.map('mapA', { ...common, zoomSnap: 0.25, zoomDelta: 0.5, minZoom: 7, maxZoom: 18, doubleClickZoom: false, scrollWheelZoom: false });
 const mapB = L.map('mapB', slave);
 const mapT = L.map('mapT', slave);
 L.control.scale({ imperial: false, maxWidth: 120 }).addTo(mapT);
@@ -635,11 +635,12 @@ function segItems(seg, key) {
 }
 
 // Camera: ease the base map to a new view instead of jumping. The other two maps follow each frame.
-let flight = 0, gliding = false;
+let flight = 0, gliding = false, wheel = null;
 function stopGlide() {
   if (!gliding) return;
   cancelAnimationFrame(flight);
   gliding = false;
+  wheel = null;
   mapA.options.zoomSnap = state.street ? 1 : 0.25;
   checkCovered();
 }
@@ -661,7 +662,59 @@ function glideTo(center, zoom, ms = 650) {
   flight = requestAnimationFrame(step);
 }
 stage.addEventListener('pointerdown', stopGlide, true);
-stage.addEventListener('wheel', stopGlide, { capture: true, passive: true });
+
+// Wheel and touchpad zoom. Leaflet's own gathers wheel events for 40 ms and then jumps a whole snap step
+// at once (a full level on the street map), so a touchpad's stream of small scrolls became a staircase
+// of jumps. Here each scroll moves a target zoom and the map eases towards it every frame, about the
+// pointer. Once scrolling (and the touchpad's momentum) stops, it settles on a whole level on the street
+// map, where tiles are crisp, or a quarter level on the plain one, going on to the next level once a
+// gesture has covered a third of the way. A mouse notch is one level; a pinch (ctrl + wheel) follows the fingers.
+const WHEEL_IDLE = 160; // ms without a wheel event that end a gesture
+const settleZoom = (z, dir) => {
+  const step = state.street ? 1 : 0.25, f = z / step, n = dir > 0 ? Math.floor(f + 0.65) : dir < 0 ? Math.ceil(f - 0.65) : Math.round(f);
+  return Math.min(mapA.getMaxZoom(), Math.max(mapA.getMinZoom(), n * step));
+};
+stage.addEventListener('wheel', e => {
+  if (e.target.closest('.hud')) return; // the panels scroll as usual
+  e.preventDefault(); // no page zoom, and no swiping back through history
+  const px = e.deltaY * (e.deltaMode === 1 ? 33.3 : e.deltaMode === 2 ? 100 : 1);
+  if (!px) return;
+  const dz = Math.max(-1.5, Math.min(1.5, -px / (e.ctrlKey ? 70 : 100))), now = performance.now(), pt = ptOf(e);
+  if (!wheel) {
+    stopGlide();
+    gliding = true;
+    mapA.options.zoomSnap = 0;
+    const z = mapA.getZoom();
+    wheel = { z, from: z, target: z, t: now };
+    flight = requestAnimationFrame(wheelFrame);
+  }
+  wheel.target = Math.min(mapA.getMaxZoom(), Math.max(mapA.getMinZoom(), wheel.target + dz));
+  wheel.ll = mapA.containerPointToLatLng(pt); // the point under the pointer stays there
+  wheel.off = pt.subtract(mapA.getSize().divideBy(2));
+  wheel.last = now;
+  wheel.settling = false;
+}, { passive: false });
+function wheelFrame(now) {
+  const w = wheel;
+  if (!w) return;
+  const dt = Math.min(50, now - w.t);
+  w.t = now;
+  if (!w.settling && now - w.last > WHEEL_IDLE) {
+    w.settling = true;
+    w.target = settleZoom(w.target, Math.sign(w.target - w.from));
+  }
+  if (w.z !== w.target) {
+    w.z += (w.target - w.z) * (1 - Math.exp(-dt / (w.settling ? 70 : 45)));
+    if (REDUCED || Math.abs(w.target - w.z) < 0.002) w.z = w.target;
+    mapA.setView(mapA.unproject(mapA.project(w.ll, w.z).subtract(w.off), w.z), w.z, { animate: false });
+  }
+  if (w.settling && w.z === w.target) {
+    stopGlide();
+    mapA.fire('moveend'); // the frames' own moveends came mid-glide; this one lets the view ease back to the cities if needed
+    return;
+  }
+  flight = requestAnimationFrame(wheelFrame);
+}
 // Zoom by dz levels about a point on screen, which stays put all the way.
 function zoomAround(pt, dz) {
   stopGlide();
@@ -1975,7 +2028,7 @@ function endDial(e) {
   setTimeout(() => { swallowClick = false; }, 80);
   if (!d.moved) return;
   if (state.rot && Math.abs(state.rot) < SNAP_NORTH) glideTurn(0, d.q, 200);
-  else { relabel(); renderPlaces(); checkCovered(); save(); }
+  else { relabel(); renderPlaces(); checkCovered(); turnHint(); save(); }
 }
 stage.addEventListener('pointerup', endDial, true);
 stage.addEventListener('pointercancel', endDial, true);
@@ -2149,7 +2202,13 @@ function endTwist() {
   if (!t || !t.on) return;
   const q = aToB(t.pivot);
   if (state.rot && Math.abs(state.rot) < SNAP_NORTH) glideTurn(0, q, 200);
-  else { relabel(); renderPlaces(); checkCovered(); save(); }
+  else { relabel(); renderPlaces(); checkCovered(); turnHint(); save(); }
+}
+// The first time the overlay is left turned, say how to turn it back.
+function turnHint() {
+  if (state.turnHinted || !state.rot) return;
+  state.turnHinted = true;
+  toast(`${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} the compass by the zoom buttons to turn the overlay back to north.`, 6000);
 }
 stage.addEventListener('touchend', e => { if (twist && e.touches.length < 2) endTwist(); }, { capture: true, passive: true });
 stage.addEventListener('touchcancel', () => endTwist(), { capture: true, passive: true });
