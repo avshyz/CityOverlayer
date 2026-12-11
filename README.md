@@ -43,6 +43,12 @@ holds the old files never pairs a new page with an old script.
   Jerusalem), OpenStreetMap contributors (Israeli
   municipalities, Weimar, Greifswald, Whistler, Vancouver's neighbours, Tehran's 22 districts, and the village of
   Eshhar, which has no municipal boundary of its own) via Nominatim.
+- Old towns: Leipzig's Altstadt is its Ortsteil Zentrum. Greifswald's is the Stadtteil Innenstadt as mapped
+  in OpenStreetMap: the old town inside the ramparts, with the zoo and the station west of it. Weimar's old
+  town is not mapped as an area, so its outline is walked along the streets on the line of the medieval town
+  wall (Graben, Burgplatz, Puschkinstraße, Schillerstraße, Wielandstraße, Goetheplatz), by OSRM on
+  OpenStreetMap's streets. That is the core only: the city's own statistical district Altstadt is larger and
+  also takes in the Schloss, the theatre and Goethe's house (`tools/fetch_altstadt.py`).
 - Coastline and built-up land: OpenStreetMap data from OpenFreeMap vector tiles.
 - Built-up area is an estimate: land mapped as residential, commercial, industrial, retail,
   institutional or railway, minus mapped parks, woods and water. Eshhar has no such land use mapped, so
@@ -60,8 +66,10 @@ holds the old files never pairs a new page with an old script.
   Tehran's districts (as listed by citypopulation.de). Where the source's areas are not the districts, they are
   shared out: Vancouver's local areas sum the census's dissemination areas (shapes from the BC government's open
   maps); Jerusalem's statistical areas are split between neighbourhoods by where people live in the Jerusalem
-  Transportation Master Plan Team's traffic zones; and the people inside Berlin's S-Bahn ring are counted from
-  the Umweltatlas population map, block by block (Einwohnerdichte 2024).
+  Transportation Master Plan Team's traffic zones; the people inside Berlin's S-Bahn ring are counted from
+  the Umweltatlas population map, block by block (Einwohnerdichte 2024); and the people in Weimar's and
+  Greifswald's old towns are the town's residents times the old town's share of them in the 2022 census's
+  100 m grid (Statistische Ämter des Bundes und der Länder, Zensus 2022).
 - Live services used by the page: OpenStreetMap and Esri map tiles, Photon and Nominatim for
   place search, routing.openstreetmap.de (OSRM) for routes.
 
