@@ -290,7 +290,7 @@ if want("vancouver"):
                         "tier": f["properties"]["tier"], "polys": polys_of(f["geometry"])} for f in load("van_all.json")])
     write("vancouver", {"units": vancouver, "sea": sea("vancouver")})
 
-# Jerusalem: 115 neighbourhoods and the open land that is in none of them, plus West Jerusalem as a ring polygon:
+# Jerusalem: 114 neighbourhoods and the open land that is in none of them, plus West Jerusalem as a ring polygon:
 # the page splits the neighbourhoods the 1949 line crosses, as it does Berlin's at the S-Bahn ring
 if want("jerusalem"):
     jerusalem = build([{"id": f["properties"]["id"], "name": f["properties"]["name"], "he": f["properties"]["he"],
