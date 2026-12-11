@@ -851,7 +851,7 @@ function glideOverlay(target, ms = 560) {
   const view = targetView(bothBounds()); // where the camera should end up
   state.anchor = keep;
   const place = ll => { state.anchor = { a: { lat: ll.lat, lng: ll.lng }, b: target.b }; syncSlaves(); followOverlay(); drawRings(); };
-  const finish = () => { place(L.latLng(target.a)); relabel(); markJoined(); renderPlaces(); save(); };
+  const finish = () => { place(L.latLng(target.a)); relabel(); markJoined(true); renderPlaces(); save(); };
   if (REDUCED || document.hidden) { finish(); mapA.setView(view[0], view[1], { animate: false }); return; }
   glideTo(view[0], view[1], ms);
   const t0 = performance.now();
@@ -1160,12 +1160,33 @@ function nearestPair(reach, held) {
   }
   return best;
 }
-// The two markers of a joined pair step apart a little, so both show: the base city's to the left.
-function markJoined() {
-  const j = joined();
+// The icon a spot shows: its pin's, or the letter of the commute end.
+function spotIcon(role, s) {
+  const cid = state[role], p = state.pins.find(x => x.city === cid && sameSpot(x, s));
+  if (p) return PIN_ICONS[p.icon] || PIN_ICONS.pin;
+  const c = state.commutes.find(x => x.city === cid && (sameSpot(x.from, s) || sameSpot(x.to, s)));
+  return c ? `<b>${sameSpot(c.from, s) ? 'A' : 'B'}</b>` : PIN_ICONS.pin;
+}
+// A joined pair shows as one rounded tile carrying both icons, the base city's on the left, in place
+// of the two markers. morph: it has just snapped, so the two circles visibly merge into the tile (or,
+// when the pair lets go, the tile shrinks away).
+const joinG = L.layerGroup().addTo(mapT);
+let joinTile = null; // { key, m }
+function markJoined(morph) {
+  const j = joined(), key = j && joinKey(j.a, j.b);
   for (const it of chipItems) {
     const el = it.spot && it.m.getElement();
     if (el) el.classList.toggle('joined', !!j && sameSpot(it.spot, it.conv ? j.b : j.a));
+  }
+  if (joinTile && (joinTile.key !== key || !morph)) {
+    const old = joinTile.m, el = morph && !key && !REDUCED && old.getElement();
+    joinTile = null;
+    if (el) { el.classList.add('leaving'); setTimeout(() => old.remove(), 160); } else old.remove();
+  }
+  if (j && !joinTile) {
+    const html = `<span><i>${spotIcon('base', j.a)}</i><i>${spotIcon('over', j.b)}</i></span>`;
+    const icon = L.divIcon({ className: 'lbl jointile' + (morph ? ' morph' : ''), html, iconSize: [0, 0] });
+    joinTile = { key, m: L.marker([j.a.lat, j.a.lng], { interactive: false, keyboard: false, icon }).addTo(joinG) };
   }
 }
 const fxG = L.layerGroup().addTo(mapT);
@@ -2185,7 +2206,7 @@ stage.addEventListener('pointermove', e => {
     const key = pair ? pair.key : null;
     if (key !== grab.held) {
       grab.held = key;
-      markJoined();
+      markJoined(true);
       if (pair) {
         ripple([pair.a.lat, pair.a.lng]);
         if (e.pointerType === 'touch' && navigator.vibrate) navigator.vibrate(8);
