@@ -6,12 +6,13 @@ RAW_DIR must hold:
   berlin_ortsteile.json  gdi.berlin.de WFS alkis_ortsteile:ortsteile (EPSG:4326, GeoJSON)
   berlin_uz.json         gdi.berlin.de WFS umweltzone:umweltzone (the S-Bahn ring zone)
   vienna_bezirke.json    data.wien.gv.at WFS ogdwien:BEZIRKSGRENZEOGD
-  il_munis.json          OSM admin boundaries via Nominatim (props: name, name_he, osm_id, ring)
+  il_munis.json          Gush Dan's municipalities, OSM admin boundaries via Nominatim (tools/fetch_il.py;
+                         props: name, name_he, osm_id, ring)
   ashdod_clean.json      OSM admin boundary of Ashdod
   haifa_munis.json       OSM admin boundaries of Haifa, the Krayot, Nesher and Tirat Carmel
   weimar.json            OSM admin boundary of Weimar
   greifswald.json        OSM admin boundary of Greifswald
-  rehovot.json           OSM admin boundary of Rehovot (the Rehovot feature of il_munis.json)
+  rehovot.json           OSM admin boundary of Rehovot (tools/fetch_il.py)
   van_all.json           Vancouver's 22 local areas and its neighbouring municipalities (tools/fetch_vancouver.py)
   jer_all.json           Jerusalem's neighbourhoods fitted to its municipal boundary (tools/fetch_jerusalem.py)
   jer_west.json          West Jerusalem, west of the 1949 armistice line (tools/fetch_jerusalem.py)
@@ -265,7 +266,7 @@ if want("greifswald"):
     greifswald = build([{"id": "g1", "name": "Greifswald", "group": "Greifswald", "polys": polys_of(f["geometry"])} for f in load("greifswald.json")])
     write("greifswald", {"units": greifswald, "sea": sea("greifswald")})
 
-# Rehovot (also part of Gush Dan's outer ring; here as a city of its own)
+# Rehovot, the main city of the Shfela (not part of Gush Dan)
 if want("rehovot"):
     rehovot = build([{"id": "r1", "name": "Rehovot", "group": "Rehovot", "polys": polys_of(f["geometry"])} for f in load("rehovot.json")])
     write("rehovot", {"units": rehovot})
