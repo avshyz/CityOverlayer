@@ -475,6 +475,16 @@ const LAY = {
 const chipsG = L.layerGroup().addTo(mapT);
 const ringsG = L.layerGroup().addTo(mapT);
 const tiles = L.tileLayer('', { maxZoom: 24 });
+// Leaflet's tile layers drop every tile on 'viewprereset', which each setView to a new zoom fires while zoom
+// animation is off. Smooth zooms (wheel, touchpad, glides) set a new zoom every frame, so the street map
+// vanished until they ended. Without that handler the layer keeps its tiles, scales them with the zoom,
+// and keeps them until the next level's tiles have arrived to replace them.
+// Tiles it no longer needs are kept while a zoom is animating, too: a glide across several levels skips
+// the levels in between before their tiles arrive, and the ones on screen are the only cover until the
+// last level's come in. They are pruned once the zoom ends, or once the new tiles have loaded.
+const tileEvents = tiles.getEvents, tilePrune = tiles._pruneTiles;
+tiles.getEvents = function () { const e = tileEvents.call(this); delete e.viewprereset; return e; };
+tiles._pruneTiles = function () { if (!gliding) tilePrune.call(this); };
 
 // Mercator stretches by 1/cos(lat), so the overlay map runs at a fractional zoom offset
 // that cancels the difference between the two cities' latitudes.
@@ -643,6 +653,7 @@ function stopGlide() {
   cancelAnimationFrame(flight);
   gliding = false;
   wheel = null;
+  if (tiles._map) tiles._pruneTiles();
   mapA.options.zoomSnap = state.street ? 1 : 0.25;
   checkCovered();
 }
