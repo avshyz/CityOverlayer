@@ -1732,14 +1732,14 @@ function summary(c) {
 
 // The list holds what belongs to the two cities on screen. Items saved for other cities stay
 // stored and come back when that city is shown again.
-// A pin's row has a button on its left, shown on hover, for distance rings around it. One pin at a
-// time has them; a commute's row keeps the space empty so the badges line up.
+// A pin's row has a button on its right, shown on hover, for distance rings around it. One pin at a
+// time has them.
 function rowHtml(x) {
   const pin = !!x.icon;
   return `<div class="item-row ${roleOf(x.city)}" data-flip="${x.id}">
-      ${pin ? `<button class="ring-btn" data-ring="${x.id}" aria-label="Distance rings around ${esc(pinTitle(x))}">${ICON.rings}</button>` : '<span class="ring-slot"></span>'}
       <button class="item-open" data-id="${x.id}"><span class="badge">${pin ? PIN_ICONS[x.icon] || PIN_ICONS.pin : ICON.route}</span>
-      <span class="item-main"><b>${esc(titleOf(x))}</b><small>${city[x.city].name}${pin ? (x.name && x.label ? ', ' + esc(first(x.label)) : '') : x.route ? ' · ' + esc(routeText(x)) : ''}</small></span></button></div>`;
+      <span class="item-main"><b>${esc(titleOf(x))}</b><small>${city[x.city].name}${pin ? (x.name && x.label ? ', ' + esc(first(x.label)) : '') : x.route ? ' · ' + esc(routeText(x)) : ''}</small></span></button>
+      ${pin ? `<button class="ring-btn" data-ring="${x.id}" aria-label="Distance rings around ${esc(pinTitle(x))}">${ICON.rings}</button>` : ''}</div>`;
 }
 function syncRingButtons() {
   for (const b of document.querySelectorAll('#items button.ring-btn')) {

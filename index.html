@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <!-- GitHub Pages lets browsers cache files for 10 minutes. The ?v= on style.css, app.js and data/*.js is each
      file's git hash, set by .githooks/pre-commit on every commit: never edit it by hand. -->
-<link rel="stylesheet" href="style.css?v=173a64f7">
+<link rel="stylesheet" href="style.css?v=4eafcd99">
 </head>
 <body>
 <main id="stage">
@@ -69,8 +69,9 @@
   </aside>
   <div id="places" hidden>
     <button id="places-head" aria-expanded="true" aria-controls="places-body">
-      <h2>Commutes and pins</h2><span id="places-count"></span>
-      <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+      <svg class="head-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8c0 3.613-3.869 7.429-5.393 8.795a1 1 0 0 1-1.214 0C9.87 15.429 6 11.613 6 8a6 6 0 0 1 12 0"/><circle cx="12" cy="8" r="2"/><path d="M8.714 14h-3.71a1 1 0 0 0-.948.683l-2.004 6A1 1 0 0 0 3 22h18a1 1 0 0 0 .95-1.316l-2.007-6a1 1 0 0 0-.949-.684h-3.712"/></svg>
+      <h2>Points of interest</h2><span id="places-count"></span>
+      <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
     </button>
     <div id="places-body">
       <div id="items"></div>
@@ -100,6 +101,6 @@
 <script src="data/rehovot.js?v=71c4566f"></script>
 <script src="data/vancouver.js?v=524b78fb"></script>
 <script src="data/jerusalem.js?v=5982c4d6"></script>
-<script src="app.js?v=2e6d51b9"></script>
+<script src="app.js?v=93c0b624"></script>
 </body>
 </html>
