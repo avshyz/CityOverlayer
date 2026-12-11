@@ -161,6 +161,8 @@ const CITIES = {
     popNote: 'Residents in the 2016 census (Statistical Centre of Iran)',
     presets: [
       { id: 'all', label: 'All of Tehran', test: () => true },
+      // markaz-e shahr: the bazaar and old city up to Enghelab Street, which is these districts' northern edge
+      { id: 'core', label: 'Central Tehran (Districts 11, 12)', test: u => u.num === 11 || u.num === 12 },
       { id: 'd12', label: 'District 12 only (old city, bazaar)', test: u => u.num === 12 },
     ],
   },
@@ -348,10 +350,7 @@ for (const [id, meta] of Object.entries(CITIES)) {
   const bbox = units.reduce((b, u) => [Math.min(b[0], u.bbox[0]), Math.min(b[1], u.bbox[1]), Math.max(b[2], u.bbox[2]), Math.max(b[3], u.bbox[3])],
     [Infinity, Infinity, -Infinity, -Infinity]);
   // presets ordered from the tightest definition of the city to the widest
-  const sized = meta.presets.map(p => {
-    const us = units.filter(p.test);
-    return { ...p, area: us.reduce((sum, u) => sum + u.area, 0), pop: us.reduce((sum, u) => sum + u.pop, 0) };
-  }).sort((a, b) => a.area - b.area);
+  const sized = meta.presets.map(p => ({ ...p, area: units.filter(p.test).reduce((sum, u) => sum + u.area, 0) })).sort((a, b) => a.area - b.area);
   const picks = picksOf(units, parents);
   city[id] = {
     id, unitText: u => u.name, ...meta, presets: sized,
@@ -1496,7 +1495,7 @@ function renderCities() {
         <select class="sel name" data-act="city" aria-label="${ROLE_NAME[role]} city">${cityOptions(c.id)}</select>
         ${pickable(c.id) ? `<div class="seg icons" data-key="preset-${keyOf(role)}" role="group" aria-label="What counts as ${c.name}">
           <button data-act="edit" class="${custom ? 'on' : ''}" data-tip="Pick areas yourself" aria-label="Pick areas yourself">${ICON.edit}</button>
-          ${c.presets.map((p, i) => `<button data-act="preset" data-preset="${p.id}" class="${s.preset === p.id ? 'on' : ''}" data-tip="${esc(p.label)}, ${pop ? fmtPop(p.pop) + ' people' : fmtKm2(p.area)}" aria-label="${esc(p.label)}">${extentIcon(i, c.presets.length)}</button>`).join('')}</div>` : ''}</div>
+          ${c.presets.map((p, i) => `<button data-act="preset" data-preset="${p.id}" class="${s.preset === p.id ? 'on' : ''}" data-tip="${esc(p.label)}" aria-label="${esc(p.label)}">${extentIcon(i, c.presets.length)}</button>`).join('')}</div>` : ''}</div>
       <div class="city-sub">
         <span class="current" data-tip="${esc(current)}">${esc(current)}</span>
         <span class="km"${pop ? ` data-tip="${esc(c.popNote)}"` : ''}><span class="num">${fmtStat(statOf(v))}</span><small>${pop ? ' people' : ' km²'}<span class="built${state.stat === 'built' ? '' : ' off" aria-hidden="true'}"> built</span></small></span></div>
