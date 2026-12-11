@@ -231,13 +231,54 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 }
 .lbl.end.base span { background: #1e3a8a; }
 .lbl.end.over span { background: #9a3412; }
-/* a pin or commute end joined to one in the other city: the two step apart a little so both show,
-   the base city's to the left */
-.lbl.pinm span, .lbl.end span { transition: margin-left 0.24s var(--spring); }
-.lbl.pinm.joined.base span { margin-left: -9px; }
-.lbl.pinm.joined.over span { margin-left: 9px; }
-.lbl.end.joined.base span { margin-left: -7px; }
-.lbl.end.joined.over span { margin-left: 7px; }
+/* a pin or commute end joined to one in the other city: the two circles merge into one rounded tile
+   that carries both icons (the base city's on the left) on a blend of the two cities' colours */
+.lbl.pinm span, .lbl.end span { transition: opacity 0.12s; }
+.lbl.pinm.joined span, .lbl.end.joined span { opacity: 0; }
+.lbl.jointile span {
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 54px;
+  height: 30px;
+  overflow: hidden;
+  border: 2px solid #fff;
+  border-radius: 10px;
+  color: #fff;
+  /* each city's colour holds under its own icon; they blend (in Oklab) only across the middle */
+  background: linear-gradient(90deg, var(--a) 30%, var(--b) 70%);
+  background: linear-gradient(90deg in oklab, var(--a) 30%, var(--b) 70%);
+  box-shadow: 0 1px 4px rgba(16, 24, 40, 0.4);
+}
+.lbl.jointile i { display: grid; place-items: center; width: 14px; height: 14px; flex: none; font-style: normal; }
+.lbl.jointile svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lbl.jointile b { font-size: 11px; font-weight: 750; line-height: 1; }
+/* snapping: from one circle where the two met, the tile stretches out and the icons slide apart */
+.lbl.jointile.morph span { animation: join-in 0.5s var(--spring); }
+.lbl.jointile.morph i:first-child { animation: join-a 0.5s var(--spring); }
+.lbl.jointile.morph i:last-child { animation: join-b 0.5s var(--spring); }
+@keyframes join-in { from { width: 28px; height: 28px; border-radius: 14px; } }
+@keyframes join-a { from { transform: translateX(11.5px); } }
+@keyframes join-b { from { transform: translateX(-11.5px); } }
+/* the same icon in both cities: shown once, on a square tile whose colours run corner to corner */
+.lbl.jointile.same span {
+  width: 32px;
+  height: 32px;
+  background: linear-gradient(135deg, var(--a) 30%, var(--b) 70%);
+  background: linear-gradient(135deg in oklab, var(--a) 30%, var(--b) 70%);
+}
+.lbl.jointile.same i, .lbl.jointile.same svg { width: 16px; height: 16px; }
+.lbl.jointile.same b { font-size: 12.5px; }
+.lbl.jointile.same.morph i { animation: join-pop 0.5s var(--spring); }
+@keyframes join-pop { from { transform: scale(0.8); } }
+/* two joined pins with the same title: each adds its city's code (Home BER, Home TLV) */
+.lbl.pinname small { display: none; margin-left: 0.32em; font-size: 9.5px; font-weight: 760; letter-spacing: 0.05em; }
+.lbl.pinname.twin small { display: inline; }
+.lbl.jointile.leaving span { animation: join-out 0.15s ease-in forwards; }
+@keyframes join-out { to { width: 28px; height: 28px; border-radius: 14px; opacity: 0; } }
 /* the moment two spots snap together: a ring in both cities' colours spreads out from them */
 .lbl.ripple span {
   width: 30px;

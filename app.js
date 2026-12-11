@@ -63,7 +63,7 @@ const PIN_ICONS = {
 
 const CITIES = {
   berlin: {
-    name: 'Berlin', center: [52.5219, 13.4132],
+    name: 'Berlin', code: 'BER', country: 'Germany', center: [52.5219, 13.4132],
     presets: [
       { id: 'all', label: 'All of Berlin', test: () => true },
       { id: 'ring', label: 'Inside the S-Bahn ring', test: u => u.inRing },
@@ -72,7 +72,7 @@ const CITIES = {
     listGroup: u => u.group,
   },
   vienna: {
-    name: 'Vienna', center: [48.2085, 16.3731],
+    name: 'Vienna', code: 'VIE', country: 'Austria', center: [48.2085, 16.3731],
     presets: [
       { id: 'all', label: 'All of Vienna', test: () => true },
       { id: 'inner', label: 'Inner districts (1–9)', test: u => u.num <= 9 },
@@ -81,7 +81,7 @@ const CITIES = {
     unitText: u => `${u.num}. ${u.name}`,
   },
   telaviv: {
-    name: 'Tel Aviv', center: [32.0779, 34.7741],
+    name: 'Tel Aviv', code: 'TLV', country: 'Israel', center: [32.0779, 34.7741],
     presets: [
       { id: 'proper', label: 'Tel Aviv–Yafo proper', test: u => u.tier === 'tlv' },
       { id: 'inner', label: 'Tel Aviv + inner ring', test: u => u.tier === 'tlv' || TLV_INNER.has(u.name) },
@@ -91,7 +91,7 @@ const CITIES = {
     listGroup: u => TLV_TIER[u.tier],
   },
   haifa: {
-    name: 'Haifa', center: [32.8184, 34.9988],
+    name: 'Haifa', code: 'HFA', country: 'Israel', center: [32.8184, 34.9988],
     presets: [
       { id: 'proper', label: 'Haifa proper', test: u => u.tier === 'haifa' },
       { id: 'krayot', label: 'Haifa + the Krayot', test: u => u.tier !== 'ring' },
@@ -100,23 +100,23 @@ const CITIES = {
     listGroup: u => HAIFA_TIER[u.tier],
   },
   ashdod: {
-    name: 'Ashdod', center: [31.7925, 34.6455],
+    name: 'Ashdod', code: 'ASH', country: 'Israel', center: [31.7925, 34.6455],
     presets: [{ id: 'all', label: 'All of Ashdod', test: () => true }],
   },
   weimar: {
-    name: 'Weimar', center: [50.9795, 11.3297],
+    name: 'Weimar', code: 'WEI', country: 'Germany', center: [50.9795, 11.3297],
     presets: [{ id: 'all', label: 'All of Weimar', test: () => true }],
   },
   greifswald: {
-    name: 'Greifswald', center: [54.0960, 13.3780],
+    name: 'Greifswald', code: 'HGW', country: 'Germany', center: [54.0960, 13.3780],
     presets: [{ id: 'all', label: 'All of Greifswald', test: () => true }],
   },
   rehovot: {
-    name: 'Rehovot', center: [31.8946, 34.8093],
+    name: 'Rehovot', code: 'REH', country: 'Israel', center: [31.8946, 34.8093],
     presets: [{ id: 'all', label: 'All of Rehovot', test: () => true }],
   },
   vancouver: {
-    name: 'Vancouver', center: [49.2827, -123.1207],
+    name: 'Vancouver', code: 'YVR', country: 'Canada', center: [49.2827, -123.1207],
     presets: [
       { id: 'proper', label: 'City of Vancouver', test: u => u.tier === 'city' },
       { id: 'downtown', label: 'Downtown & West End', test: u => u.name === 'Downtown' || u.name === 'West End' },
@@ -125,7 +125,7 @@ const CITIES = {
     listGroup: u => (u.tier === 'city' ? 'City of Vancouver' : 'Neighbouring cities'),
   },
   jerusalem: {
-    name: 'Jerusalem', center: [31.7820, 35.2196],
+    name: 'Jerusalem', code: 'JLM', country: 'Israel', center: [31.7820, 35.2196],
     presets: [
       { id: 'all', label: 'All of Jerusalem', test: () => true },
       // the ring is the western city: the Israeli side of the 1949 armistice line (no-man's land and Mount Scopus not in it)
@@ -851,7 +851,7 @@ function glideOverlay(target, ms = 560) {
   const view = targetView(bothBounds()); // where the camera should end up
   state.anchor = keep;
   const place = ll => { state.anchor = { a: { lat: ll.lat, lng: ll.lng }, b: target.b }; syncSlaves(); followOverlay(); drawRings(); };
-  const finish = () => { place(L.latLng(target.a)); relabel(); markJoined(); renderPlaces(); save(); };
+  const finish = () => { place(L.latLng(target.a)); relabel(); markJoined(true); renderPlaces(); save(); };
   if (REDUCED || document.hidden) { finish(); mapA.setView(view[0], view[1], { animate: false }); return; }
   glideTo(view[0], view[1], ms);
   const t0 = performance.now();
@@ -1160,12 +1160,45 @@ function nearestPair(reach, held) {
   }
   return best;
 }
-// The two markers of a joined pair step apart a little, so both show: the base city's to the left.
-function markJoined() {
-  const j = joined();
+// The icon a spot shows: its pin's, or the letter of the commute end.
+function spotIcon(role, s) {
+  const cid = state[role], p = state.pins.find(x => x.city === cid && sameSpot(x, s));
+  if (p) return PIN_ICONS[p.icon] || PIN_ICONS.pin;
+  const c = state.commutes.find(x => x.city === cid && (sameSpot(x.from, s) || sameSpot(x.to, s)));
+  return c ? `<b>${sameSpot(c.from, s) ? 'A' : 'B'}</b>` : PIN_ICONS.pin;
+}
+// A joined pair shows as one rounded tile carrying both icons, the base city's on the left, in place
+// of the two markers. Two spots with the same icon are the same kind of place in both cities, so that
+// icon shows once, on a square tile; two pins with the same title add their cities' codes to it
+// (Home BER, Home TLV), so the names say which is which.
+// morph: it has just snapped, so the two circles visibly merge into the tile (or, when the pair lets
+// go, the tile shrinks away).
+const joinG = L.layerGroup().addTo(mapT);
+let joinTile = null; // { key, m }
+function markJoined(morph) {
+  const j = joined(), key = j && joinKey(j.a, j.b);
+  const pa = j && state.pins.find(p => p.city === state.base && sameSpot(p, j.a));
+  const pb = j && state.pins.find(p => p.city === state.over && sameSpot(p, j.b));
+  const twins = !!pa && !!pb && pinTitle(pa).trim().toLowerCase() === pinTitle(pb).trim().toLowerCase();
   for (const it of chipItems) {
-    const el = it.spot && it.m.getElement();
-    if (el) el.classList.toggle('joined', !!j && sameSpot(it.spot, it.conv ? j.b : j.a));
+    const el = it.m.getElement();
+    if (!el) continue;
+    if (it.spot) el.classList.toggle('joined', !!j && sameSpot(it.spot, it.conv ? j.b : j.a));
+    if (it.namePin && el.classList.toggle('twin', twins && (it.namePin === pa || it.namePin === pb)) !== !!it.twin) {
+      it.twin = !it.twin;
+      it.w = 0; // its width changed: measure it again when it is next placed
+    }
+  }
+  if (joinTile && (joinTile.key !== key || !morph)) {
+    const old = joinTile.m, el = morph && !key && !REDUCED && old.getElement();
+    joinTile = null;
+    if (el) { el.classList.add('leaving'); setTimeout(() => old.remove(), 160); } else old.remove();
+  }
+  if (j && !joinTile) {
+    const ia = spotIcon('base', j.a), ib = spotIcon('over', j.b), same = ia === ib;
+    const html = same ? `<span><i>${ia}</i></span>` : `<span><i>${ia}</i><i>${ib}</i></span>`;
+    const icon = L.divIcon({ className: 'lbl jointile' + (same ? ' same' : '') + (morph ? ' morph' : ''), html, iconSize: [0, 0] });
+    joinTile = { key, m: L.marker([j.a.lat, j.a.lng], { interactive: false, keyboard: false, icon }).addTo(joinG) };
   }
 }
 const fxG = L.layerGroup().addTo(mapT);
@@ -1202,10 +1235,10 @@ function drawPlaces() {
     const role = roleOf(p.city);
     if (!role || p.lat == null) continue;
     top(role, PIN_ICONS[p.icon] || PIN_ICONS.pin, 'pinm', [p.lng, p.lat], { rank: 10, fixed: true, spot: p });
-    if (pinTitle(p) !== 'New pin') top(role, esc(pinTitle(p)), 'pinname', [p.lng, p.lat], { rank: 8, must: true, offs: [[0, 27], [0, -27], ['r', 0], ['l', 0]] });
+    if (pinTitle(p) !== 'New pin') top(role, `${esc(pinTitle(p))}<small>${city[p.city].code}</small>`, 'pinname', [p.lng, p.lat], { rank: 8, must: true, offs: [[0, 27], [0, -27], ['r', 0], ['l', 0]], namePin: p });
   }
+  markJoined(); // first, so the names are measured with their city codes shown or hidden
   relabel();
-  markJoined();
 }
 
 const drawnAs = { base: null, over: null }; // which city was last drawn in each role
@@ -1255,6 +1288,16 @@ const glyphSquare = (role, big, side) => (big
   ? { transform: 'translate(0px, 0px) scale(1)', backgroundColor: `rgba(${GLYPH_RGB[role]}, 0.14)`, zIndex: 0 }
   : { transform: `translate(6px, -6px) scale(${(side / 42).toFixed(3)})`, backgroundColor: `rgba(${GLYPH_RGB[role]}, 1)`, zIndex: 1 });
 const cssText = o => Object.entries(o).map(([k, v]) => `${k.replace(/[A-Z]/g, m => '-' + m.toLowerCase())}:${v}`).join(';');
+// The city list is grouped by country, countries and their cities each in alphabetical order.
+const BY_COUNTRY = (() => {
+  const m = new Map();
+  for (const c of Object.values(city).sort((a, b) => a.country.localeCompare(b.country) || a.name.localeCompare(b.name))) {
+    if (!m.has(c.country)) m.set(c.country, []);
+    m.get(c.country).push(c);
+  }
+  return [...m];
+})();
+const cityOptions = sel => BY_COUNTRY.map(([country, cs]) => `<optgroup label="${country}">${cs.map(o => `<option value="${o.id}" ${o.id === sel ? 'selected' : ''}>${o.name}</option>`).join('')}</optgroup>`).join('');
 let lastHero = null, shown = null, lastStat = null;
 function renderCities() {
   const a = V.base, b = V.over;
@@ -1275,7 +1318,7 @@ function renderCities() {
     const current = custom ? `Custom, ${v.eff.length} ${v.eff.length === 1 ? 'area' : 'areas'}` : c.presets.find(p => p.id === s.preset).label;
     return `<div class="city ${role}" data-role="${role}" data-flip="card-${keyOf(role)}">
       <div class="city-top"><span class="role-ic" role="img" aria-label="${ROLE_NAME[role]}" data-tip="${ROLE_TIP[role]}">${ICON[role]}</span>
-        <select class="sel name" data-act="city" aria-label="${ROLE_NAME[role]} city">${Object.values(city).map(o => `<option value="${o.id}" ${o.id === c.id ? 'selected' : ''}>${o.name}</option>`).join('')}</select>
+        <select class="sel name" data-act="city" aria-label="${ROLE_NAME[role]} city">${cityOptions(c.id)}</select>
         <div class="seg icons" data-key="preset-${keyOf(role)}" role="group" aria-label="What counts as ${c.name}">
           <button data-act="edit" class="${custom ? 'on' : ''}" data-tip="Pick areas yourself" aria-label="Pick areas yourself">${ICON.edit}</button>
           ${c.presets.map((p, i) => `<button data-act="preset" data-preset="${p.id}" class="${s.preset === p.id ? 'on' : ''}" data-tip="${esc(p.label)}, ${fmtKm2(p.area)}" aria-label="${esc(p.label)}">${extentIcon(i, c.presets.length)}</button>`).join('')}</div></div>
@@ -2218,7 +2261,7 @@ stage.addEventListener('pointermove', e => {
     const key = pair ? pair.key : null;
     if (key !== grab.held) {
       grab.held = key;
-      markJoined();
+      markJoined(true);
       if (pair) {
         ripple([pair.a.lat, pair.a.lng]);
         if (e.pointerType === 'touch' && navigator.vibrate) navigator.vibrate(8);
