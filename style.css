@@ -521,6 +521,9 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 .icon-grid button svg { width: 15px; height: 15px; }
 .icon-grid button:hover { color: var(--ink); transform: scale(1.08); }
 .icon-grid button.on { background: var(--ink); color: #fff; }
+.ask-text { margin: 0 2px 8px; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.ask-list { margin: 0 -6px; }
+.ask-list .item-row:hover { background: none; }
 .ed-foot { display: flex; align-items: center; gap: 6px; margin-top: 14px; }
 .ed-foot .grow { flex: 1; }
 .btn.quiet { border-color: transparent; background: none; color: #b42318; }

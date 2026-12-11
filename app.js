@@ -1590,6 +1590,7 @@ function placeField(x, kind, value, hint, mark) {
 function renderModal() {
   const x = cur();
   if (!x) return;
+  if (draft.ask) { renderAsk(x); return; }
   const pin = !!x.icon, role = roleOf(x.city);
   const body = pin
     ? `<input type="search" class="field" data-field="name" placeholder="What to call it, e.g. Home" aria-label="Pin title" value="${esc(x.name || '')}" ${NOFILL}>
@@ -1610,6 +1611,25 @@ function renderModal() {
       <div class="ed-foot">${draft.isNew ? '' : '<button class="btn sm quiet" data-act="del">Remove</button>'}
         <span class="grow"></span><button class="btn sm" data-act="cancel">Cancel</button><button class="btn sm primary" data-act="save">Done</button></div></div>`);
 }
+// Moving a pin asks first whether the commutes that start or end at its old spot move with it.
+function renderAsk(x) {
+  const was = pinById(x.id), left = commutesLeft(was, x), role = roleOf(x.city);
+  const where = c => { const f = sameSpot(c.from, was), t = sameSpot(c.to, was), at = esc(pinTitle(was)); return f && t ? `Starts and ends at ${at}` : f ? `Starts at ${at}` : `Ends at ${at}`; };
+  const rows = left.map(c => `<div class="item-row ${role}"><span class="badge">${ICON.route}</span>
+      <span class="item-main"><b>${commuteTitleHtml(c)}</b><small>${where(c)}${c.route ? ' · ' + esc(routeText(c)) : ''}</small></span></div>`).join('');
+  const n = left.length, them = n === 1 ? 'it' : 'them';
+  const modal = $('#modal');
+  modal.className = role;
+  swapHtml(modal, `<div class="modal-head"><span class="badge">${PIN_ICONS[x.icon] || PIN_ICONS.pin}</span><h2>Move ${n === 1 ? 'its commute' : 'its commutes'} too?</h2>
+      <button class="icon-btn" data-act="back" aria-label="Back" data-tip="Back">${ICON.x}</button></div>
+    <p class="ask-text">${esc(pinTitle(x))} has a new spot. ${n === 1 ? 'This commute starts or ends' : `These ${n} commutes start or end`} where it was.</p>
+    <div class="ask-list">${rows}</div>
+    <div class="ed-foot"><button class="btn sm" data-act="back">Back</button><span class="grow"></span>
+      <button class="btn sm" data-act="keep">Leave ${them}</button><button class="btn sm primary" data-act="follow">Move ${them}</button></div>`);
+  modal.querySelector('[data-act="follow"]').focus();
+}
+const backFromAsk = () => { draft.ask = false; renderModal(); };
+const closeOrBack = () => (draft.ask ? backFromAsk() : cancelEditor());
 // The dialog steps aside while a point is being picked on the map or areas are being chosen.
 function syncModal() {
   const layer = $('#modal-layer'), modal = $('#modal'), scrim = $('#scrim'), show = !!draft && !pick && !edit;
@@ -1638,15 +1658,29 @@ function cancelEditor() {
   if (pick) { pick = null; toast(null); }
   update();
 }
-function saveEditor() {
+// The commutes with an end on a stored pin, when an edit moves that pin within its city.
+function commutesLeft(was, now) {
+  if (!was || was.lat == null || now.lat == null || was.city !== now.city || sameSpot(was, now)) return [];
+  return state.commutes.filter(c => c.city === was.city && (sameSpot(c.from, was) || sameSpot(c.to, was)));
+}
+// follow: undefined until asked; then true to move the pin's commutes with it, false to leave them.
+function saveEditor(follow) {
   closeSug();
   const x = draft.data, list = x.icon ? 'pins' : 'commutes';
   const empty = !x.name && (x.icon ? x.lat == null : !x.from && !x.to);
+  const was = x.icon && !draft.isNew ? pinById(x.id) : null, left = commutesLeft(was, x);
+  if (left.length && follow == null) { draft.ask = true; renderModal(); return; }
+  const moved = follow ? left : [];
+  for (const c of moved) {
+    for (const end of ['from', 'to']) if (sameSpot(c[end], was)) c[end] = { lat: x.lat, lng: x.lng, label: x.name || x.label };
+    c.route = null;
+  }
   if (!draft.isNew) state[list] = state[list].map(o => (o.id === x.id ? x : o));
   else if (!empty) state[list].push(x);
   draft = null;
   update();
   if (!x.icon && done(x) && !x.route && !x.token) routeCommute(x);
+  moved.forEach(routeCommute);
 }
 // After a route or a place name arrives: patch the open dialog in place, so typing is not interrupted.
 function refreshItem(x) {
@@ -1906,12 +1940,14 @@ $('#places').addEventListener('click', e => {
   setSeg(t.closest('.seg'), b => b === t);
   glideOverlay({ a: { lat: a[end].lat, lng: a[end].lng }, b: { lat: o[end].lat, lng: o[end].lng } });
 });
-$('#scrim').addEventListener('click', cancelEditor);
+$('#scrim').addEventListener('click', closeOrBack);
 $('#modal').addEventListener('click', e => {
   const t = e.target.closest('button'), x = cur(), act = t && t.dataset.act;
   if (!x || !act) return;
   if (act === 'cancel') cancelEditor();
   else if (act === 'save') saveEditor();
+  else if (act === 'back') backFromAsk();
+  else if (act === 'keep' || act === 'follow') saveEditor(act === 'follow');
   else if (act === 'del') {
     state.pins = state.pins.filter(p => p.id !== x.id);
     state.commutes = state.commutes.filter(c => c.id !== x.id);
@@ -2315,7 +2351,7 @@ document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (!$('#add-menu').hidden || !$('#opts-pop').hidden) togglePop(null);
   else if (pick) setPick(null);
-  else if (draft) cancelEditor();
+  else if (draft) closeOrBack();
   else if (edit) closePicker(false);
 });
 if (!$('#zlock')) { // a cached copy of the page from before the lock button existed
