@@ -36,23 +36,18 @@
     <button id="zfit" aria-label="Fit both cities" data-tip="Fit both cities"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
   </div>
 
-  <!-- map options, and the points of interest card: it grows out of the plus, which stays put in its corner -->
+  <!-- map options, and the points of interest card: it grows out of the plus, which stays put in its corner.
+       The plus opens the dialog on a new pin; the dialog can turn it into a commute. -->
   <div id="dock" class="hud">
     <button id="opts-btn" class="fab" aria-label="Map options" data-tip="Map options" aria-expanded="false" aria-controls="opts-pop"><svg viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></button>
-    <div id="places" class="pill empty">
+    <div id="places" class="empty">
       <div id="places-top">
         <button id="places-head" aria-expanded="false" aria-controls="places-body">
           <svg class="head-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8c0 3.613-3.869 7.429-5.393 8.795a1 1 0 0 1-1.214 0C9.87 15.429 6 11.613 6 8a6 6 0 0 1 12 0"/><circle cx="12" cy="8" r="2"/><path d="M8.714 14h-3.71a1 1 0 0 0-.948.683l-2.004 6A1 1 0 0 0 3 22h18a1 1 0 0 0 .95-1.316l-2.007-6a1 1 0 0 0-.949-.684h-3.712"/></svg>
           <h2 data-fade>Points of interest</h2><span id="places-count" data-fade></span>
           <svg class="chev" data-fade viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </button>
-        <button id="add-btn" class="fab primary" aria-label="Add a commute or a pin" data-tip="Add a commute or a pin" aria-expanded="false" aria-controls="add-menu"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
-      </div>
-      <div id="add-menu" data-part hidden>
-        <div class="tray" role="group" aria-label="Add">
-          <button data-add="commute"><span class="badge"><svg viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg></span><span><b>Commute</b><small>A trip between two places</small></span></button>
-          <button data-add="pin"><span class="badge"><svg viewBox="0 0 24 24"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg></span><span><b>Pin</b><small>A named place with an icon</small></span></button>
-        </div>
+        <button id="add-btn" class="fab primary" aria-label="Add a pin or a commute" data-tip="Add a pin or a commute" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
       </div>
       <div id="places-body" data-part hidden>
         <div class="list">

@@ -553,7 +553,6 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 .fab:hover { transform: scale(1.07); }
 .fab svg { width: 18px; height: 18px; transition: transform 0.3s var(--spring); }
 .fab.primary { background: var(--ink); color: #fff; }
-.fab.primary[aria-expanded="true"] svg { transform: rotate(45deg); }
 .fab[aria-expanded="true"]:not(.primary) { background: var(--ink); color: #fff; }
 
 .pop {
@@ -571,8 +570,8 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 #opts-pop { position: absolute; z-index: 1; top: 48px; right: 0; }
 
 /* The points of interest card grows out of the plus. With nothing added it is a pill: the list's icon,
-   then the plus. Opening it (the first commute or pin, or the add tray) widens it to the left and
-   down, so the plus never moves; script springs the shape between states (see morph in app.js).
+   then the plus. The first pin or commute opens it into the list: it widens to the left and down, so
+   the plus never moves; script springs the shape between states (see morph in app.js).
    Everything lines up on two columns: icons over the rows' badges, titles over the rows' titles. */
 #places {
   position: relative;
@@ -583,7 +582,7 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
   max-height: 100%;
   padding: 4px;
 }
-#places.pill { width: 92px; border-radius: 24px; } /* the plus inset 4px all round, corners concentric with it */
+#places.empty { width: 92px; border-radius: 24px; } /* the plus inset 4px all round, corners concentric with it */
 #places-top { flex: none; display: flex; align-items: center; gap: 4px; }
 #places-top .fab { margin-left: auto; } /* pinned to the right edge at every width the card passes through */
 #places-head {
@@ -603,31 +602,20 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 }
 @media (hover: hover) { #places-head:hover { background: var(--soft); } } /* a tap would leave it tinted */
 #places-head:focus-visible { outline-offset: -2px; }
-.pill #places-head { flex: 0 1 40px; padding-left: 12px; border-radius: 20px; } /* a circle the size of the plus; it gives way when the spring squeezes the pill */
+.empty #places-head { flex: 0 1 40px; padding-left: 12px; border-radius: 20px; } /* a circle the size of the plus; it gives way when the spring squeezes the pill */
 #places-head h2 { min-width: 0; margin: 0; font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #places-head svg, #places-count { flex: none; }
 #places-head .head-ic { margin-right: 9px; color: var(--ink-2); }
 #places-head .chev { margin-left: auto; color: var(--ink-3); transition: transform 0.4s var(--spring); }
 #places:not(.collapsed) #places-head .chev { transform: rotate(180deg); }
 #places-count { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--soft); color: var(--ink-2); font-size: 12px; font-weight: 600; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
-/* the pill shows only the icon; with nothing listed there is nothing to count or fold */
-#places.pill [data-fade], #places.empty #places-count, #places.empty .chev { display: none; }
-#add-menu, #places-body { flex: none; overflow: hidden; }
+/* the pill shows only the icon */
+#places.empty [data-fade] { display: none; }
 #places-body { flex: 0 1 auto; min-height: 0; overflow: hidden auto; }
 #places.morphing #places-body { overflow: hidden; }
 /* a part on its way out stays until the card has closed over it */
 #places .stay { display: block !important; }
 .list { padding: 4px; }
-
-/* the add tray: Commute or Pin, set into the card as an inset well under the plus, so its two choices
-   never read as list rows. Badges and titles share the list's columns. */
-.tray { margin-top: 4px; padding: 4px; border-radius: 12px; background: var(--soft); }
-.tray button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 0; border-radius: 8px; background: none; text-align: left; white-space: nowrap; transition: background 0.14s, box-shadow 0.14s; }
-@media (hover: hover) { .tray button:hover { background: #fff; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.1), 0 0 0 0.5px rgba(16, 24, 40, 0.06); } }
-.tray button:focus-visible { outline-offset: -2px; }
-.tray b { display: block; font-size: 14px; font-weight: 650; line-height: 1.35; }
-.tray small { display: block; font-size: 12px; color: var(--ink-3); }
-.tray .badge { background: var(--ink); }
 
 .badge { width: 30px; height: 30px; display: grid; place-items: center; flex: none; border-radius: 9px; background: var(--ink-3); color: #fff; }
 .item-row.base .badge, .base .name-row .badge { background: var(--a); }
@@ -710,6 +698,33 @@ input.field { -webkit-appearance: none; appearance: none; }
 .base .mark.to { background: #1e3a8a; }
 .over .mark.to { background: #9a3412; }
 .end .icon-btn { position: absolute; right: 3px; top: 3px; }
+/* a commute's destination can be dropped, which makes it a pin again */
+.end.drop .field { padding-right: 62px; }
+.end.drop .icon-btn[data-act="to-pin"] { right: 32px; }
+/* a pin's second place: an empty slot where a commute has its destination. Filling it in is what
+   turns the pin into a commute; the slot becomes the To field in place. */
+.add-to {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  margin-top: 6px;
+  padding: 0 10px 0 8px;
+  border: 1px dashed var(--line-2);
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 550;
+  text-align: left;
+  white-space: nowrap;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+.add-to svg { width: 16px; height: 16px; color: var(--ink-3); transition: transform 0.3s var(--spring); }
+.add-to small { margin-left: auto; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 450; color: var(--ink-3); }
+@media (hover: hover) { .add-to:hover { border-color: #b9c0c9; background: var(--soft); color: var(--ink); } .add-to:hover svg { transform: rotate(90deg); } }
 /* suggestions: a dropdown that floats under its field */
 #suggest {
   position: fixed;
