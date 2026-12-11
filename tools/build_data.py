@@ -20,6 +20,7 @@ RAW_DIR must hold:
   jer_west.json          West Jerusalem, west of the 1949 armistice line (tools/fetch_jerusalem.py)
   tehran_districts.json  Tehran's 22 municipal districts, OSM admin boundaries (tools/fetch_tehran.py)
   leipzig_ortsteile.json geodienste.leipzig.de WFS OpenData:ortsteil (EPSG:4326, GeoJSON)
+  weimar_altstadt.json, greifswald_altstadt.json  the two old towns as outlines (tools/fetch_altstadt.py)
   built.json             built-up km2 per district from OSM land use (tools/fetch_built.py), optional
   population.json        residents per district (tools/fetch_population.py), optional
   sea_<city>.json        ocean polygons from OpenFreeMap vector tiles (OSM data), for the coastal cities
@@ -222,6 +223,11 @@ def build(units, tol=TOL_M):
     return finish(units)
 
 
+def ring(name):
+    """An outline the page cuts the units along: what is inside it is an extent of its own."""
+    return finish([{"polys": [[clean_ring(r) for r in poly] for f in load(name) for poly in polys_of(f["geometry"])]}])[0]["g"]
+
+
 def sea(city):
     """Ocean polygons near a coastal city; the page cuts them out of the municipal areas."""
     polys = json.load(open(os.path.join(RAW, "sea_%s.json" % city)))["polys"]
@@ -265,15 +271,15 @@ if want("haifa"):
                     "tier": tier(f["properties"]["name"]), "polys": polys_of(f["geometry"])} for f in load("haifa_munis.json")])
     write("haifa", {"units": haifa, "sea": sea("haifa")})
 
-# Weimar
+# Weimar, with its Altstadt as a ring: the old town inside the line of the medieval town wall
 if want("weimar"):
     weimar = build([{"id": "w1", "name": "Weimar", "group": "Weimar", "polys": polys_of(f["geometry"])} for f in load("weimar.json")])
-    write("weimar", {"units": weimar})
+    write("weimar", {"units": weimar, "ring": ring("weimar_altstadt.json")})
 
-# Greifswald (on the Baltic: the bay and the Bodden are cut out)
+# Greifswald (on the Baltic: the bay and the Bodden are cut out), with its Altstadt as a ring: the Stadtteil Innenstadt
 if want("greifswald"):
     greifswald = build([{"id": "g1", "name": "Greifswald", "group": "Greifswald", "polys": polys_of(f["geometry"])} for f in load("greifswald.json")])
-    write("greifswald", {"units": greifswald, "sea": sea("greifswald")})
+    write("greifswald", {"units": greifswald, "ring": ring("greifswald_altstadt.json"), "sea": sea("greifswald")})
 
 # Rehovot, the main city of the Shfela (not part of Gush Dan)
 if want("rehovot"):
