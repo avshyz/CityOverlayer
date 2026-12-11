@@ -3,14 +3,17 @@ Usage: python3 tools/fetch_population.py RAW_DIR [city,city]  (with cities, othe
 Needs shapely and openpyxl (pip install shapely openpyxl). District shapes come from data/*.js, so run
 build_data.py first; then this script writes the figures into data/*.js itself, and into
 RAW_DIR/population.json for the next build_data.py run: {city: {unit_id: {"p": residents, "pi": inside the ring}}}.
-pi is for the districts that Berlin's S-Bahn ring or Jerusalem's 1949 line cuts in two, as bi is for built land.
+pi is for the districts that Berlin's S-Bahn ring or Jerusalem's 1949 line cuts in two, and for the towns that
+their old town's outline cuts in two, as bi is for built land.
 
 Sources, and how a district's figure is made when the source's areas are not the districts:
   berlin      Amt für Statistik Berlin-Brandenburg, residents' register, 31 Dec 2025, per Ortsteil. The part
               inside the ring is the share of the Ortsteil's residents living there in the Umweltatlas
               population map (Einwohnerdichte 2024, per block; gdi.berlin.de).
   vienna      Statistik Austria, population on 1 Jan 2026 per Gemeindebezirk (data.statistik.gv.at).
-  weimar, greifswald  Destatis Gemeindeverzeichnis, 31 Dec 2025.
+  weimar, greifswald  Destatis Gemeindeverzeichnis, 31 Dec 2025. No figure is published for the old towns as
+              outlined here (tools/fetch_altstadt.py), so the part inside one is its share of the town's residents
+              in the 2022 census's 100 m grid (destatis.de), with a cell's residents spread evenly over the cell.
   telaviv, haifa, ashdod, rehovot, eshhar  Israel's Central Bureau of Statistics, 2022 census, per locality
               (data.gov.il).
   jerusalem   2022 census per statistical area (data.gov.il), with the areas' shapes from the Jerusalem
@@ -23,9 +26,9 @@ Sources, and how a district's figure is made when the source's areas are not the
   leipzig     Stadt Leipzig, Amt für Statistik und Wahlen: residents' register, 31 Dec 2025, per Ortsteil
               (statistik.leipzig.de). A dozen residents are in no Ortsteil, so the sum is that much short of
               the city's figure."""
-import csv, io, json, os, re, sys, html, urllib.parse, urllib.request
+import csv, io, json, math, os, re, sys, html, urllib.parse, urllib.request, zipfile
 from collections import defaultdict
-from shapely.geometry import shape, Point, MultiPolygon, Polygon
+from shapely.geometry import shape, box, Point, MultiPolygon, Polygon
 from shapely.strtree import STRtree
 from shapely.ops import unary_union
 
@@ -175,14 +178,62 @@ if want("vienna"):
 # ---------- Weimar, Greifswald ----------
 GV = "https://www.destatis.de/DE/Themen/Laender-Regionen/Regionales/Gemeindeverzeichnis/Administrativ/Archiv/GVAuszugJ/31122025_Auszug_GV.xlsx?__blob=publicationFile"
 DE_TOWNS = {"weimar": ("16", "0", "55", "0000", "000", "w1"), "greifswald": ("13", "0", "75", "0039", "039", "g1")}
+ZENSUS = "https://www.destatis.de/static/DE/zensus/gitterdaten/Zensus2022_Bevoelkerungszahl.zip"
+
+
+def laea(lon, lat):
+    """ETRS89-LAEA Europe (EPSG:3035), the projection of the census grid: metres east and north."""
+    a, f = 6378137.0, 1 / 298.257222101  # GRS80
+    e2 = f * (2 - f)
+    e = math.sqrt(e2)
+
+    def q(phi):
+        sin = math.sin(phi)
+        return (1 - e2) * (sin / (1 - e2 * sin * sin) - math.log((1 - e * sin) / (1 + e * sin)) / (2 * e))
+    phi0, dlam, qp = math.radians(52), math.radians(lon - 10), q(math.pi / 2)
+    b0, b, rq = math.asin(q(phi0) / qp), math.asin(q(math.radians(lat)) / qp), a * math.sqrt(qp / 2)
+    d = a * math.cos(phi0) / math.sqrt(1 - e2 * math.sin(phi0) ** 2) / (rq * math.cos(b0))
+    k = rq * math.sqrt(2 / (1 + math.sin(b0) * math.sin(b) + math.cos(b0) * math.cos(b) * math.cos(dlam)))
+    return (4321000 + k * d * math.cos(b) * math.sin(dlam),
+            3210000 + k / d * (math.cos(b0) * math.sin(b) - math.sin(b0) * math.cos(b) * math.cos(dlam)))
+
+
+def old_town_shares(cities):
+    """{city: the share of its residents who live inside its ring}, from the 2022 census's 100 m grid."""
+    path = os.path.join(RAW, "zensus2022_bevoelkerungszahl.zip")  # 18 MB: kept for the next run
+    if not os.path.exists(path):
+        open(path, "wb").write(fetch(ZENSUS, binary=True, ua="Mozilla/5.0"))
+    metres = lambda g: geom([[[laea(*p) for p in r] for r in poly] for poly in g])
+    shapes = {}
+    for city in cities:
+        payload = read_city(city)[1]
+        town = unary_union([metres(u["g"]) for u in payload["units"]])
+        shapes[city] = (town, metres(payload["ring"]).intersection(town), town.bounds)
+    tot, inner = defaultdict(float), defaultdict(float)
+    with zipfile.ZipFile(path) as z, z.open(next(n for n in z.namelist() if "100m" in n and n.endswith(".csv"))) as f:
+        next(f)  # GITTER_ID_100m;x_mp_100m;y_mp_100m;Einwohner: a cell's midpoint and its residents
+        for line in f:
+            _, x, y, people = line.split(b";")
+            x, y = int(x), int(y)
+            for city, (town, ring, (x0, y0, x1, y1)) in shapes.items():
+                if x0 - 50 < x < x1 + 50 and y0 - 50 < y < y1 + 50:
+                    cell = box(x - 50, y - 50, x + 50, y + 50)
+                    tot[city] += int(people) * cell.intersection(town).area / 1e4
+                    inner[city] += int(people) * cell.intersection(ring).area / 1e4
+    for city in cities:
+        print("   census grid: %d residents in %s, %d of them in the old town (%.1f%%)" % (tot[city], city, inner[city], 100 * inner[city] / tot[city]))
+    return {city: inner[city] / tot[city] for city in cities}
+
+
 if any(want(c) for c in DE_TOWNS):
     import openpyxl
     wb = openpyxl.load_workbook(io.BytesIO(fetch(GV, binary=True, ua="Mozilla/5.0")), read_only=True, data_only=True)
     rows = [r for r in wb.worksheets[1].iter_rows(values_only=True) if r[0] == "60"]  # municipalities
+    old_town = old_town_shares([c for c in DE_TOWNS if want(c)])
     for city, (land, rb, kreis, vb, gem, uid) in DE_TOWNS.items():
         if want(city):
             row = next(r for r in rows if r[2:7] == (land, rb, kreis, vb, gem))
-            put(city, {uid: row[9]})
+            put(city, {uid: (row[9], row[9] * old_town[city])})
 
 # ---------- Israel: the 2022 census per locality ----------
 CENSUS_LOCALITIES = "38207cf8-afe2-48ed-a3b0-c8f70c796015"
