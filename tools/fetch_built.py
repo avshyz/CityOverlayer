@@ -16,6 +16,13 @@ BUILT = {"residential", "commercial", "industrial", "retail", "garages", "school
 # Mapped open space is taken back out, because in some cities one residential polygon blankets everything.
 OPEN_LANDUSE = {"cemetery", "pitch", "playground", "track", "zoo", "quarry"}
 OPEN_LAYERS = {"landcover", "park", "water"}
+# The park layer holds protected areas, and some protect what is built, not open land: a heritage site can be a
+# whole old town (Jerusalem's Old City). The land in them that really is open is mapped as land cover anyway.
+HERITAGE = {"World Heritage Convention", "historic", "National Monument", "cultural_assets", "Bodendenkmal", "Gesamtanlage"}
+# and per city, more protected areas that take in built land: Jerusalem's national park around the Old City walls
+# holds Yemin Moshe, Mount Zion and the houses of the City of David (its other national parks are open land
+# mapped as land cover)
+NOT_OPEN = {"jerusalem": {"national_park"}}
 
 
 def varint(buf, i):
@@ -52,8 +59,9 @@ def packed(buf):
 zz = lambda n: (n >> 1) ^ -(n & 1)
 
 
-def landuse_rings(tile):
-    """Yield (kind, rings, extent) per polygon feature, kind 'built' or 'open'; rings in tile units, filled even-odd."""
+def landuse_rings(tile, not_open=frozenset()):
+    """Yield (kind, rings, extent) per polygon feature, kind 'built' or 'open'; rings in tile units, filled even-odd.
+    Park-layer areas whose class is in not_open are left out."""
     for fn, _, layer in fields(tile):
         if fn != 3: continue
         name, keys, values, feats, extent = None, [], [], [], 4096
@@ -76,6 +84,7 @@ def landuse_rings(tile):
                 elif f == 4: geom = packed(v)
             props = {keys[tags[i]]: values[tags[i + 1]] for i in range(0, len(tags), 2)}
             if gtype != 3: continue
+            if name == "park" and props.get("class") in not_open: continue
             if name in OPEN_LAYERS or props.get("class") in OPEN_LANDUSE: kind = "open"
             elif props.get("class") in BUILT: kind = "built"
             else: continue
@@ -322,7 +331,7 @@ for city, units in CITIES.items():
     for tx in range(x0 // CELLS, x1 // CELLS + 1):
         for ty in range(y0 // CELLS, y1 // CELLS + 1):
             ntiles += 1
-            for kind, rings, extent in landuse_rings(fetch(tx, ty)):
+            for kind, rings, extent in landuse_rings(fetch(tx, ty), HERITAGE | NOT_OPEN.get(city, set())):
                 k = CELLS / extent
                 grid = [[(tx * CELLS + px * k - x0, ty * CELLS + py * k) for px, py in r] for r in rings]
                 target = built if kind == "built" else openg
