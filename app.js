@@ -647,34 +647,49 @@ function grow(el, h0) { // spring a container from its old height to its new one
   if (h0 && h1 && Math.abs(h1 - h0) > 1) play(el, [{ height: h0 + 'px' }, { height: h1 + 'px' }]);
 }
 
-// A number counts from its last value to the new one. key identifies the number across re-renders.
-// With log (square kilometres to people and back) it counts on a log scale, so each order of magnitude
-// gets its moment (891, 4.2k, 65.6k, 3.91M) instead of the first frame leaping most of the way, and
-// on the way it is written with mid, a format that suits both units.
-const lastNum = new Map();
-const shownNum = new Map(); // what is on screen mid-count, so an interrupted count carries on from it: { v, log, mid }
-function tweenNum(el, key, to, fmt, opts = {}) {
-  const was = shownNum.get(key), from = was ? was.v : lastNum.get(key);
-  const log = !!(opts.log || (was && was.log)) && from > 0 && to > 0, mid = opts.mid || (was && was.mid) || fmt;
-  lastNum.set(key, to);
-  shownNum.delete(key);
-  if (from == null || REDUCED || document.hidden) return;
-  if (mid(from) === fmt(to)) { el.textContent = fmt(to); return; }
-  const ms = log ? 420 : 280, a = log ? Math.log(from) : from, b = log ? Math.log(to) : to;
-  el.textContent = mid(from);
-  shownNum.set(key, { v: from, log, mid });
-  // The clock starts at the first frame, not now: the map is redrawn after this, and a slow redraw would
-  // otherwise eat the start of the count.
-  let t0 = null;
-  const step = now => {
-    if (!el.isConnected) return; // a newer render replaced it and took over from shownNum
-    if (t0 == null) t0 = now;
-    const t = Math.min(1, (now - t0) / ms), k = log ? 1 - Math.pow(1 - t, 3) : 1 - Math.pow(1 - t, 4), x = a + (b - a) * k, v = log ? Math.exp(x) : x;
-    if (t < 1) { el.textContent = mid(v); shownNum.set(key, { v, log, mid }); requestAnimationFrame(step); }
-    else { el.textContent = fmt(to); shownNum.delete(key); }
-  };
-  requestAnimationFrame(step);
+// Figures (a city's size, the ratio) change the way NumberFlow (number-flow.barvian.me) and SwiftUI's
+// numericText transition change them: each digit that changes rolls to its new value, up when the figure
+// grows and down when it shrinks; digits and symbols that come or go (a K or an M, a decimal point, the
+// unit) fade; and the figure's width eases. NumberFlow can animate only a change it has seen, in an
+// element that showed the old value, so each figure keeps one element for good, and every re-render of
+// the panel or a map label moves it into the new markup. Until NumberFlow arrives from the CDN, or if it
+// never does, figures are plain text.
+const FIG_FMT = {
+  area: v => (v < 10 ? { minimumFractionDigits: 1, maximumFractionDigits: 1 } : { maximumFractionDigits: 0 }), // 1.4, 52, 891
+  pop: v => (v >= 1e4 ? { notation: 'compact', maximumSignificantDigits: 3 } : { maximumFractionDigits: 0 }), // 932, 65.6K, 228K, 3.91M
+};
+FIG_FMT.ratio = FIG_FMT.area;
+const intl = new Map();
+function fmtFig(kind, v) {
+  const o = FIG_FMT[kind](v), k = kind + JSON.stringify(o);
+  if (!intl.has(k)) intl.set(k, new Intl.NumberFormat('en', o));
+  return intl.get(k).format(v);
 }
+// A figure's markup, plain text until mountFigures brings it to life. key names it across re-renders;
+// unit follows the number (unitHtml is how the plain text shows it).
+const figure = (key, kind, v, unit = '', unitHtml = esc(unit)) =>
+  `<number-flow data-fig="${key}" data-kind="${kind}" data-v="${v}" data-unit="${esc(unit)}">${fmtFig(kind, v)}${unitHtml}</number-flow>`;
+const figs = new Map(); // key: the figure's element
+let flowReady = false;
+function mountFigures(root) {
+  if (!flowReady) return;
+  root.querySelectorAll('number-flow[data-fig]').forEach(ph => {
+    const { fig: key, kind, unit } = ph.dataset, v = +ph.dataset.v;
+    let el = figs.get(key);
+    if (el !== ph) {
+      if (el) { el.className = ph.className; Object.assign(el.dataset, ph.dataset); ph.replaceWith(el); } // it rolls on from what it shows
+      else { figs.set(key, el = ph); el.textContent = ''; el.locales = 'en'; } // its first value shows as is
+    }
+    const sig = `${kind}|${v}|${unit}`;
+    if (el.sig === sig) return;
+    el.sig = sig;
+    el.format = FIG_FMT[kind](v);
+    el.numberSuffix = unit;
+    el.update(v);
+  });
+}
+import('https://esm.sh/number-flow@0.6.2').then(() => { flowReady = true; mountFigures(document); },
+  err => console.warn('NumberFlow did not load: figures change without rolling.', err));
 // Text that changed: the old text fades out where it stood, then the new text fades in.
 const lastText = new Map();
 function swapText(el, key, text = el.textContent) {
@@ -933,11 +948,13 @@ function glideOverlay(target, ms = 560) {
 
 // ---------- drawing ----------
 const toLL = g => g.map(poly => poly.map(r => r.map(p => [p[1], p[0]])));
-const fmtKm2 = a => (a < 10 ? a.toFixed(1) : Math.round(a).toLocaleString('en')) + ' km²';
-// Residents, short enough for a label: 932, 65.6k, 228k, 3.91M
-const fmtPop = n => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 1 : 2) + 'M' : n >= 1e5 ? Math.round(n / 1e3) + 'k' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : Math.round(n).toLocaleString('en'));
-// A place's size in the statistic being compared; built-up land is shown against its total area elsewhere.
-const fmtSize = (x, built = x.area) => (state.stat === 'pop' ? fmtPop(x.pop) + ' people' : state.stat === 'built' ? fmtKm2(built) + ' built' : fmtKm2(x.area));
+const fmtNum = v => fmtFig('area', v);
+const fmtKm2 = a => fmtNum(a) + ' km²';
+// Residents, short enough for a label: 932, 65.6K, 228K, 3.91M
+const fmtPop = n => fmtFig('pop', n);
+// A city's size in the statistic being compared, as a figure (built-up land is shown against its total area elsewhere).
+const sizeFig = (key, v, unitHtml) => (state.stat === 'pop' ? figure(key, 'pop', v.pop, ' people', unitHtml && unitHtml(' people'))
+  : figure(key, 'area', v[state.stat], state.stat === 'built' ? ' km² built' : ' km²', unitHtml && unitHtml(state.stat === 'built' ? ' km² built' : ' km²')));
 const labelPts = new Map();
 function labelPt(key, geom) {
   if (!labelPts.has(key)) labelPts.set(key, visualCenter(geom));
@@ -955,6 +972,7 @@ function addLabel(role, group, html, cls, pts, opts, store) {
     interactive: false, keyboard: false,
     icon: L.divIcon({ className: `lbl ${role} ${cls}`, html: `<span>${html}</span>`, iconSize: [0, 0] }),
   }).addTo(group);
+  if (m.getElement()) mountFigures(m.getElement());
   store.push({ m, alts: pts.map(p => L.latLng(p[1], p[0])), map: LAY[role].map, pri: 0, rank: 0, ...opts });
 }
 
@@ -1108,7 +1126,7 @@ function drawRole(role, recolor) {
       addLabel(role, lay.labels, hyph(g.name), '', [labelPt(g.key, g.geom)], { pri: g.area * (role === 'over' ? 2 : 1), rank: 1, km: Math.sqrt(g.area), fade: role === 'base' }, labelItems[role]);
     }
   } else if (role === 'over' || !state.street) { // the street map already names the base city
-    addLabel(role, lay.labels, `${esc(c.name)}<small>${fmtSize(v, v.built)}</small>`, 'city', cityLabelPts(v), { rank: role === 'over' ? 4 : 3, avoidOver: role === 'base' }, labelItems[role]);
+    addLabel(role, lay.labels, `${esc(c.name)}<small>${sizeFig('label-' + c.id, v)}</small>`, 'city', cityLabelPts(v), { rank: role === 'over' ? 4 : 3, avoidOver: role === 'base' }, labelItems[role]);
   }
 }
 
@@ -1468,12 +1486,6 @@ function swapHtml(box, html) {
 
 // The statistic being compared: total area, built-up land, or residents.
 const statOf = v => v[state.stat];
-const fmtNum = v => (v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString('en'));
-const fmtStat = v => (state.stat === 'pop' ? fmtPop(v) : fmtNum(v));
-// While a figure counts between square kilometres and people: short with k and M once it is large, as
-// people are, and with a decimal when it is small, as an area is.
-const fmtEither = v => (v >= 1e4 ? fmtPop(v) : fmtNum(v));
-const fmtRatio = r => (r < 10 ? r.toFixed(1) : String(Math.round(r)));
 // The size glyph has one square per city, both the same element scaled from the bottom-left corner.
 // The larger city's is full size and faint; the smaller city's is scaled to true relative area and
 // solid. They animate independently: one grows and fades while the other shrinks and firms up.
@@ -1492,7 +1504,7 @@ const BY_COUNTRY = (() => {
   return [...m];
 })();
 const cityOptions = sel => BY_COUNTRY.map(([country, cs]) => `<optgroup label="${country}">${cs.map(o => `<option value="${o.id}" ${o.id === sel ? 'selected' : ''}>${o.name}</option>`).join('')}</optgroup>`).join('');
-let lastHero = null, shown = null, lastStat = null;
+let lastHero = null, shown = null;
 function renderCities() {
   const a = V.base, b = V.over;
   // On a swap the two cards trade places and carry their numbers and labels with them; on any other
@@ -1500,7 +1512,7 @@ function renderCities() {
   const swapped = !!shown && shown.base === state.over && shown.over === state.base;
   const keyOf = role => (swapped ? (role === 'base' ? 'over' : 'base') : role);
   if (swapped) {
-    for (const m of [lastNum, lastText, lastCount]) for (const k of ['km', 'current', 'name', 'preset']) {
+    for (const m of [figs, lastText, lastCount]) for (const k of ['km', 'current', 'name', 'preset']) {
       const x = m.get(k + '-base'), y = m.get(k + '-over');
       m.set(k + '-base', y);
       m.set(k + '-over', x);
@@ -1519,7 +1531,7 @@ function renderCities() {
           ${c.presets.map((p, i) => `<button data-act="preset" data-preset="${p.id}" class="${s.preset === p.id ? 'on' : ''}" data-tip="${esc(p.label)}" aria-label="${esc(p.label)}">${extentIcon(i, c.presets.length)}</button>`).join('')}</div>` : ''}</div>
       <div class="city-sub">
         <span class="current" data-tip="${esc(current)}">${esc(current)}</span>
-        <span class="km"${pop ? ` data-tip="${esc(c.popNote)}"` : ''}><span class="num">${fmtStat(statOf(v))}</span><small><span class="km-unit">${pop ? ' people' : ' km²'}</span><span class="built${state.stat === 'built' ? '' : ' off" aria-hidden="true'}"> built</span></small></span></div>
+        <span class="km"${pop ? ` data-tip="${esc(c.popNote)}"` : ''}>${sizeFig('km-' + role, v, u => `<small>${esc(u)}</small>`)}</span></div>
     </div>`;
   };
   let eq = '<span class="note">Nothing to compare yet.</span>', glyph = '', squares = null, bigRole = '', r = 0;
@@ -1531,7 +1543,7 @@ function renderCities() {
     squares = { base: glyphSquare('base', bigRole === 'base', side), over: glyphSquare('over', bigRole === 'over', side) };
     const tip = state.stat === 'pop' ? `${small.c.name}'s population inside ${big.c.name}'s, to scale` : `${small.c.name} inside ${big.c.name}, drawn to scale`;
     glyph = `<span class="glyph" role="img" aria-label="${tip}" data-tip="${tip}">${['base', 'over'].map(k => `<i class="${k}" style="${cssText(squares[k])}"></i>`).join('')}</span>`;
-    eq = `<b class="${bigRole}" data-flip="eq-${bigRole}">${big.c.name}</b> ${r < 1.05 ? '≈' : `= <strong><span class="num">${fmtRatio(r)}</span>×</strong>`} <b class="${smallRole}" data-flip="eq-${smallRole}">${small.c.name}</b>`;
+    eq = `<b class="${bigRole}" data-flip="eq-${bigRole}">${big.c.name}</b> ${r < 1.05 ? '≈' : `= <strong>${figure('ratio', 'ratio', r, '×')}</strong>`} <b class="${smallRole}" data-flip="eq-${smallRole}">${small.c.name}</b>`;
   }
   setSeg($('#stat-seg'), btn => btn.dataset.stat === state.stat);
   const sqNow = {}; // squares caught mid-animation by this re-render
@@ -1541,17 +1553,17 @@ function renderCities() {
   }
   const panel = $('#panel'), seen = !!$('#cities').dataset.seen, h0 = seen ? panel.offsetHeight : 0; // no growing-in on first load
   // A card whose new city has no slider lets the old one fade out where it stood (a swap carries it along instead).
-  const oldSeg = {}, oldWords = {};
-  // the words after a figure as they are on screen, mid-change if the statistic was switched again quickly
-  const look = e => ({ text: e.textContent, w: e.getBoundingClientRect().width, o: +getComputedStyle(e).opacity });
+  const oldSeg = {};
   if (!swapped) for (const role of ['base', 'over']) {
-    const seg = $(`#cities .city.${role} .seg`), unit = $(`#cities .city.${role} .km-unit`);
+    const seg = $(`#cities .city.${role} .seg`);
     if (seg) oldSeg[role] = { seg, top: seg.offsetTop };
-    if (unit) oldWords[role] = { unit: look(unit), built: look($(`#cities .city.${role} .km .built`)) };
   }
   // the two names are keyed by role, so when the larger city changes they trade places
-  flip($('#cities'), () => swapHtml($('#cities'), `<div class="hero">${glyph}<div class="eq">${eq}</div></div>
-    <div class="pair">${card('base')}<div class="divider"><button class="swap" data-act="swap" aria-label="Swap base and overlay" data-tip="Swap base and overlay">${ICON.swap}</button></div>${card('over')}</div>`));
+  flip($('#cities'), () => {
+    swapHtml($('#cities'), `<div class="hero">${glyph}<div class="eq">${eq}</div></div>
+    <div class="pair">${card('base')}<div class="divider"><button class="swap" data-act="swap" aria-label="Swap base and overlay" data-tip="Swap base and overlay">${ICON.swap}</button></div>${card('over')}</div>`);
+    mountFigures($('#cities')); // the figures roll from what they showed
+  });
   grow(panel, h0);
 
   // numbers count, texts cross-fade, slider items come and go
@@ -1571,50 +1583,10 @@ function renderCities() {
         setTimeout(() => ghost.remove(), 190);
       }
     }
-    // Between square kilometres and people the figure counts across too, on a log scale (see tweenNum).
-    const across = !!lastStat && (lastStat === 'pop') !== (state.stat === 'pop');
-    tweenNum(el.querySelector('.num'), 'km-' + role, statOf(V[role]), fmtStat, across ? { log: true, mid: fmtEither } : {});
     swapText(el.querySelector('.sel.name'), 'name-' + role, V[role].c.name);
     swapText(el.querySelector('.current'), 'current-' + role);
-    // On the statistic toggle the word "built" fades while it still has its room, and the line slides
-    // to close or open that room afterwards or before, so nothing is ever clipped mid-word. The unit's
-    // word changes the same way: the old word fades where it stood, the room for the new one opens
-    // before it fades in, or closes once the old one is gone. Each starts from where it was on screen.
-    const words = oldWords[role], ease = 'cubic-bezier(0.4, 0, 0.2, 1)';
-    const settle = (e, from, w, o) => { // caught mid-change by a render that keeps it as it is
-      if (Math.abs(from.w - w) > 0.5 || Math.abs(from.o - o) > 0.01) play(e, [{ width: from.w + 'px', opacity: from.o }, { width: w + 'px', opacity: o }], 200, SNAP);
-    };
-    if (words && !REDUCED) {
-      const word = el.querySelector('.km .built'), w = word.scrollWidth, on = state.stat === 'built', b0 = words.built;
-      if ((lastStat === 'built') !== on) {
-        play(word, on
-          ? [{ width: b0.w + 'px', opacity: b0.o, easing: ease }, { width: w + 'px', opacity: b0.o, offset: 0.55 }, { width: w + 'px', opacity: 1 }]
-          : [{ width: b0.w + 'px', opacity: b0.o }, { width: b0.w + 'px', opacity: 0, offset: 0.4, easing: ease }, { width: '0px', opacity: 0 }], 300, 'linear');
-      } else settle(word, b0, on ? w : 0, on ? 1 : 0);
-
-      const unit = el.querySelector('.km-unit'), u0 = words.unit, w1 = unit.getBoundingClientRect().width;
-      if (u0.text !== unit.textContent) {
-        if (u0.o > 0.01) {
-          const ghost = document.createElement('span');
-          ghost.className = 'km-unit-was';
-          ghost.style.opacity = 0; // and stays gone once its fade ends, until it is removed
-          ghost.setAttribute('aria-hidden', 'true');
-          ghost.textContent = u0.text;
-          unit.parentNode.appendChild(ghost);
-          play(ghost, [{ opacity: u0.o }, { opacity: 0, offset: 0.4 }, { opacity: 0 }], 300, 'linear');
-          setTimeout(() => ghost.remove(), 300);
-        }
-        play(unit, w1 > u0.w
-          ? [{ width: u0.w + 'px', opacity: 0, easing: ease }, { width: w1 + 'px', opacity: 0, offset: 0.55 }, { width: w1 + 'px', opacity: 1 }]
-          : [{ width: u0.w + 'px', opacity: 0 }, { width: u0.w + 'px', opacity: 0, offset: 0.4, easing: ease }, { width: w1 + 'px', opacity: 1 }], 300, 'linear');
-      } else settle(unit, u0, w1, 1);
-    }
     if (seg) segItems(seg, 'preset-' + role); else lastCount.delete('preset-' + role);
   }
-  const num = $('#cities .eq .num');
-  if (num) tweenNum(num, 'ratio', r, fmtRatio); else lastNum.delete('ratio');
-
-  lastStat = state.stat;
 
   // each square eases from where it is (mid-change if clicked again quickly) to its new size and opacity
   for (const k of ['base', 'over']) {
