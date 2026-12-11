@@ -1486,14 +1486,120 @@ function swapHtml(box, html) {
 
 // The statistic being compared: total area, built-up land, or residents.
 const statOf = v => v[state.stat];
-// The size glyph has one square per city, both the same element scaled from the bottom-left corner.
-// The larger city's is full size and faint; the smaller city's is scaled to true relative area and
-// solid. They animate independently: one grows and fades while the other shrinks and firms up.
+// ---------- the size glyph ----------
+// The picture beside the equation, to true scale, always in the same 42px square so nothing beside it
+// moves. Area and built-up land are two squares, the smaller city's solid in the corner of the larger's
+// faint one; population is two people side by side, base on the left as in the cards, as large as fits.
+// There is one figure per role, so its colour never changes: when the larger city changes (a swap
+// included) the two cross, one growing and fading while the other shrinks and fills in.
+// The glyph element outlives the panel's re-renders, so each change eases on from what is on screen.
 const GLYPH_RGB = { base: '37, 99, 235', over: '234, 88, 12' };
-const glyphSquare = (role, big, side) => (big
-  ? { transform: 'translate(0px, 0px) scale(1)', backgroundColor: `rgba(${GLYPH_RGB[role]}, 0.14)`, zIndex: 0 }
-  : { transform: `translate(6px, -6px) scale(${(side / 42).toFixed(3)})`, backgroundColor: `rgba(${GLYPH_RGB[role]}, 1)`, zIndex: 1 });
-const cssText = o => Object.entries(o).map(([k, v]) => `${k.replace(/[A-Z]/g, m => '-' + m.toLowerCase())}:${v}`).join(';');
+const G = { size: 42, min: 4 / 42, gap: 4, personW: 32, personX: 5, personH: 41, even: 1.3 };
+// A head waits until the shoulders have formed (headDelay) or stood up (headEnter), then pops on with a quick overshoot.
+const GDUR = { move: 520, paint: 320, morph: 380, head: 360, headDelay: 340, headOut: 180, enter: 560, enterLag: 90, headEnter: 240, exit: 200 };
+const POP = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
+const corners = (top, bottom) => ({ borderTopLeftRadius: top, borderTopRightRadius: top, borderBottomRightRadius: bottom, borderBottomLeftRadius: bottom });
+const SHAPE = { // each inside its figure's 42px box; a person is a head over rounded shoulders
+  square: { body: { left: '0px', top: '0px', width: '42px', height: '42px', ...corners('8px 8px', '8px 8px') }, head: { scale: '0' },
+            enter: 'translate(21px, 0px) scale(0.4) translate(-21px, 0px)', exit: 'translate(21px, 0px) scale(0.6) translate(-21px, 0px)' },
+  person: { body: { left: '5px', top: '20px', width: '32px', height: '22px', ...corners('16px 15px', '7px 7px') }, head: { scale: '1' },
+            enter: 'scale(1, 0)', exit: 'scale(1, 0.01)' }, // people stand up from the ground and sink back into it
+};
+const NO_HEAD = SHAPE.square.head; // heads grow and shrink with `scale`, a number: a transform to scale(0) would jump, not grow
+const px = n => +n.toFixed(2) + 'px';
+function glyphLayout(stat, bigRole, r) {
+  const s = Math.max(G.min, Math.sqrt(1 / r)), smallRole = bigRole === 'base' ? 'over' : 'base', figs = {};
+  if (stat !== 'pop') {
+    if (r < G.even) { // about the same size: the squares meet, and stripes in both colours cover them
+      figs[bigRole] = { t: 'translate(0px, 0px) scale(1)', solid: false, z: 1 };
+      figs[smallRole] = { t: 'translate(0px, 0px) scale(1)', solid: true, z: 2 };
+      return { shape: 'square', bigRole, figs, even: true };
+    }
+    const inset = Math.min(5, 21 * (1 - s));
+    figs[bigRole] = { t: 'translate(0px, 0px) scale(1)', solid: false, z: 1 };
+    figs[smallRole] = { t: `translate(${px(inset)}, ${px(-inset)}) scale(${+s.toFixed(4)})`, solid: true, z: 2 };
+    return { shape: 'square', bigRole, figs };
+  }
+  // the larger person as big as fits beside the smaller one; the pair centred in the square
+  const big = Math.min(1, (G.size - G.gap) / (G.personW * (1 + s))), k = { [bigRole]: big, [smallRole]: big * s };
+  const lift = (G.size - G.personH * big) / 2;
+  let x = (G.size - G.personW * (k.base + k.over) - G.gap) / 2;
+  for (const role of ['base', 'over']) {
+    figs[role] = { t: `translate(${px(x - G.personX * k[role])}, ${px(-lift)}) scale(${+k[role].toFixed(4)})`, solid: true, z: 1 };
+    x += G.personW * k[role] + G.gap;
+  }
+  return { shape: 'person', bigRole, figs };
+}
+// Ease an element's style to `to` from wherever it is on screen now, mid-animation too.
+function tween(el, to, ms, easing = SNAP, delay = 0) {
+  const cs = getComputedStyle(el), from = {};
+  for (const k in to) from[k] = cs[k];
+  if (el.getAnimations) el.getAnimations().forEach(a => a.cancel());
+  Object.assign(el.style, to);
+  if (ms && !REDUCED && el.animate) el.animate([from, to], { duration: ms, easing, delay, fill: 'backwards' });
+}
+let glyphEl = null, glyphWas = null; // the glyph, and the layout it last moved to (null while hidden)
+function glyphNode() {
+  if (!glyphEl) {
+    glyphEl = document.createElement('span');
+    glyphEl.className = 'glyph';
+    glyphEl.innerHTML = ['base', 'over'].map(role => `<span class="fig ${role}"><i class="bd"></i><i class="hd"></i></span>`).join('') + '<i class="even"></i>';
+  }
+  return glyphEl;
+}
+// lay: glyphLayout(), or null for nothing to compare; tip: what it shows, in words.
+function drawGlyph(lay, tip, animate) {
+  const box = glyphNode(), was = glyphWas, d = animate ? GDUR : {};
+  glyphWas = lay;
+  if (lay) { box.setAttribute('role', 'img'); box.setAttribute('aria-label', tip); box.dataset.tip = tip; box.removeAttribute('aria-hidden'); }
+  else { box.removeAttribute('role'); box.removeAttribute('aria-label'); delete box.dataset.tip; box.setAttribute('aria-hidden', 'true'); }
+  if (JSON.stringify(lay) === JSON.stringify(was)) return; // nothing moved: leave any change in flight alone
+  for (const role of ['base', 'over']) {
+    const f = box.querySelector('.fig.' + role), bd = f.firstChild, hd = f.lastChild;
+    if (!lay) { // both shrink away together, a person's head just ahead of the shoulders
+      const person = was.shape === 'person';
+      if (person) tween(hd, NO_HEAD, d.headOut, 'ease-in');
+      tween(f, { transform: `${was.figs[role].t} ${SHAPE[was.shape].exit}`, opacity: '0' }, d.exit, 'ease-in', person && d.headOut ? d.headOut * 0.4 : 0);
+      continue;
+    }
+    const t = lay.figs[role], line = `rgb(${GLYPH_RGB[role]})`, shape = SHAPE[lay.shape];
+    const paint = { backgroundColor: t.solid ? line : `rgba(${GLYPH_RGB[role]}, 0.14)`, borderColor: line };
+    f.style.zIndex = t.z;
+    if (!was) { // the larger city's figure arrives first, the smaller one just after
+      const lag = role === lay.bigRole ? 0 : d.enterLag || 0;
+      tween(bd, { ...shape.body, ...paint }, 0);
+      tween(hd, { ...NO_HEAD, ...paint }, 0);
+      tween(hd, shape.head, d.head, POP, lag + d.headEnter); // a person's head pops on once the shoulders are up
+      if (f.getAnimations) f.getAnimations().forEach(a => a.cancel());
+      Object.assign(f.style, { transform: t.t, opacity: '1' });
+      if (d.enter && !REDUCED && f.animate) f.animate([{ transform: `${t.t} ${shape.enter}`, opacity: 0 }, { transform: t.t, opacity: 1 }], { duration: d.enter, easing: SPRING, delay: lag, fill: 'backwards' });
+      continue;
+    }
+    if (was.shape === lay.shape) {
+      tween(bd, { ...shape.body, ...paint }, d.paint, 'ease');
+      tween(hd, { ...shape.head, ...paint }, d.paint, 'ease');
+    } else if (lay.shape === 'person') { // the sides draw in to shoulders; a beat later the head pops on
+      tween(bd, { ...shape.body, ...paint }, d.morph, SNAP);
+      tween(hd, { ...shape.head, ...paint }, d.head, POP, d.headDelay);
+    } else { // the head sinks first, then the shoulders square off
+      tween(hd, { ...shape.head, ...paint }, d.headOut, 'ease-in');
+      tween(bd, { ...shape.body, ...paint }, d.morph, SNAP, d.headOut && d.headOut * 0.4);
+    }
+    tween(f, { transform: t.t, opacity: '1' }, d.move, SPRING);
+  }
+  // The striped square of two nearly equal cities lies over both figures. It fades in once the squares
+  // have met (from people, once they have squared off) and fades out before they part or fold into people.
+  const ev = box.querySelector('.even'), on = !!(lay && lay.even), wasOn = !!(was && was.even);
+  if (!lay) { if (wasOn) tween(ev, { transform: SHAPE.square.exit, opacity: '0' }, d.exit, 'ease-in'); }
+  else if (!was) {
+    if (ev.getAnimations) ev.getAnimations().forEach(a => a.cancel());
+    Object.assign(ev.style, { transform: 'none', opacity: on ? '1' : '0' });
+    if (on && d.enter && !REDUCED && ev.animate) ev.animate([{ transform: SHAPE.square.enter, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: d.enter, easing: SPRING, delay: d.enterLag, fill: 'backwards' });
+  } else if (on !== wasOn) {
+    if (on) tween(ev, { transform: 'none', opacity: '1' }, d.paint, 'ease-out', was.shape === 'person' ? d.headOut + d.morph * 0.5 : d.move * 0.25);
+    else tween(ev, { transform: 'none', opacity: '0' }, d.headOut, 'ease-in');
+  }
+}
 // The city list is grouped by country, countries and their cities each in alphabetical order.
 const BY_COUNTRY = (() => {
   const m = new Map();
@@ -1504,7 +1610,7 @@ const BY_COUNTRY = (() => {
   return [...m];
 })();
 const cityOptions = sel => BY_COUNTRY.map(([country, cs]) => `<optgroup label="${country}">${cs.map(o => `<option value="${o.id}" ${o.id === sel ? 'selected' : ''}>${o.name}</option>`).join('')}</optgroup>`).join('');
-let lastHero = null, shown = null;
+let shown = null;
 function renderCities() {
   const a = V.base, b = V.over;
   // On a swap the two cards trade places and carry their numbers and labels with them; on any other
@@ -1534,23 +1640,16 @@ function renderCities() {
         <span class="km"${pop ? ` data-tip="${esc(c.popNote)}"` : ''}>${sizeFig('km-' + role, v, u => `<small>${esc(u)}</small>`)}</span></div>
     </div>`;
   };
-  let eq = '<span class="note">Nothing to compare yet.</span>', glyph = '', squares = null, bigRole = '', r = 0;
+  let eq = '<span class="note">Nothing to compare yet.</span>', lay = null, tip = '', r = 0;
   if (statOf(a) > 0 && statOf(b) > 0) {
-    const [big, small] = statOf(a) >= statOf(b) ? [a, b] : [b, a], smallRole = big === a ? 'over' : 'base';
-    bigRole = big === a ? 'base' : 'over';
+    const [big, small] = statOf(a) >= statOf(b) ? [a, b] : [b, a], smallRole = big === a ? 'over' : 'base', bigRole = big === a ? 'base' : 'over';
     r = statOf(big) / statOf(small);
-    const side = Math.max(4, Math.round(30 * Math.sqrt(1 / r))); // the smaller city as a square inside the larger, to true area
-    squares = { base: glyphSquare('base', bigRole === 'base', side), over: glyphSquare('over', bigRole === 'over', side) };
-    const tip = state.stat === 'pop' ? `${small.c.name}'s population inside ${big.c.name}'s, to scale` : `${small.c.name} inside ${big.c.name}, drawn to scale`;
-    glyph = `<span class="glyph" role="img" aria-label="${tip}" data-tip="${tip}">${['base', 'over'].map(k => `<i class="${k}" style="${cssText(squares[k])}"></i>`).join('')}</span>`;
+    lay = glyphLayout(state.stat, bigRole, r);
+    tip = state.stat === 'pop' ? `${small.c.name}'s population beside ${big.c.name}'s, to scale`
+      : lay.even ? `${big.c.name} and ${small.c.name}, nearly the same size` : `${small.c.name} inside ${big.c.name}, drawn to scale`;
     eq = `<b class="${bigRole}" data-flip="eq-${bigRole}">${big.c.name}</b> ${r < 1.05 ? '≈' : `= <strong>${figure('ratio', 'ratio', r, '×')}</strong>`} <b class="${smallRole}" data-flip="eq-${smallRole}">${small.c.name}</b>`;
   }
   setSeg($('#stat-seg'), btn => btn.dataset.stat === state.stat);
-  const sqNow = {}; // squares caught mid-animation by this re-render
-  for (const k of ['base', 'over']) {
-    const old = $(`#cities .glyph i.${k}`);
-    if (old && old.getAnimations().length) { const cs = getComputedStyle(old); sqNow[k] = { transform: cs.transform, backgroundColor: cs.backgroundColor, zIndex: cs.zIndex }; }
-  }
   const panel = $('#panel'), seen = !!$('#cities').dataset.seen, h0 = seen ? panel.offsetHeight : 0; // no growing-in on first load
   // A card whose new city has no slider lets the old one fade out where it stood (a swap carries it along instead).
   const oldSeg = {};
@@ -1560,13 +1659,15 @@ function renderCities() {
   }
   // the two names are keyed by role, so when the larger city changes they trade places
   flip($('#cities'), () => {
-    swapHtml($('#cities'), `<div class="hero">${glyph}<div class="eq">${eq}</div></div>
+    swapHtml($('#cities'), `<div class="hero"><span class="glyph-slot"></span><div class="eq">${eq}</div></div>
     <div class="pair">${card('base')}<div class="divider"><button class="swap" data-act="swap" aria-label="Swap base and overlay" data-tip="Swap base and overlay">${ICON.swap}</button></div>${card('over')}</div>`);
+    $('#cities .glyph-slot').replaceWith(glyphNode()); // the same glyph as before, still where it was
     mountFigures($('#cities')); // the figures roll from what they showed
   });
+  drawGlyph(lay, tip, seen);
   grow(panel, h0);
 
-  // numbers count, texts cross-fade, slider items come and go
+  // texts cross-fade, slider items come and go (the figures roll in mountFigures)
   for (const role of ['base', 'over']) {
     const el = $(`#cities .city.${role}`), seg = el.querySelector('.seg'), was = oldSeg[role];
     el.dataset.flip = 'card-' + role; // back to plain keys after a swap
@@ -1587,13 +1688,6 @@ function renderCities() {
     swapText(el.querySelector('.current'), 'current-' + role);
     if (seg) segItems(seg, 'preset-' + role); else lastCount.delete('preset-' + role);
   }
-
-  // each square eases from where it is (mid-change if clicked again quickly) to its new size and opacity
-  for (const k of ['base', 'over']) {
-    const sq = $(`#cities .glyph i.${k}`), from = sqNow[k] || (lastHero && lastHero[k]);
-    if (sq && from && squares && cssText(from) !== cssText(squares[k])) play(sq, [from, squares[k]], 400, SNAP); // longer than the rest: the change is meant to be watched
-  }
-  lastHero = squares;
 }
 $('#stat-seg').addEventListener('click', e => {
   const b = e.target.closest('button[data-stat]');
@@ -1940,7 +2034,6 @@ function renderPlaces() {
     if (empty) { head.removeAttribute('aria-expanded'); head.setAttribute('aria-haspopup', 'dialog'); head.setAttribute('aria-label', 'Points of interest: add a pin or a commute'); }
     else { head.setAttribute('aria-expanded', unfolded); head.removeAttribute('aria-haspopup'); head.removeAttribute('aria-label'); }
     if (empty) head.dataset.tip = 'Points of interest: the pins and commutes you add'; else delete head.dataset.tip;
-    $('#places-count').textContent = rows.length;
     const render = () => { $('#items').innerHTML = items; syncRingButtons(); };
     if (listWas && !body.hidden) flip($('#items'), render); // rows already in view move to their new places
     else { render(); $('#items').dataset.seen = '1'; } // the list fades in as a whole
@@ -1966,7 +2059,7 @@ const citySeg = x => `<div class="seg" data-key="city" data-k="city" role="group
 function placeField(x, kind, value, hint, mark, key, drop) {
   return `<div class="end${drop ? ' drop' : ''}" data-k="${key}" data-xf>${mark}
       <input type="search" class="field ${mark ? '' : 'bare'}" data-place="${kind}" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest" placeholder="${hint}" aria-label="${hint}" value="${esc(value)}" title="${esc(value)}" ${NOFILL}>
-      ${drop ? `<button class="icon-btn" data-act="to-pin" aria-label="Remove the destination" data-tip="Remove the destination: back to a pin">${ICON.x}</button>` : ''}
+      ${drop ? `<button class="icon-btn drop-x" data-act="to-pin" aria-label="Remove the destination" data-tip="Remove the destination: back to a pin">${ICON.x}</button>` : ''}
       <button class="icon-btn" data-act="pick" data-place="${kind}" aria-label="Pick on the map" data-tip="Pick on the map">${ICON.pin}</button></div>`;
 }
 // Done needs a place: the pin's spot, or both ends of a commute. Words typed but never picked don't count.
@@ -1988,14 +2081,15 @@ function renderModal() {
     const on = (k === 'pin') === pin;
     return `<button data-act="kind" data-kind="${k}" class="${on ? 'on' : ''}" aria-label="${l}"${on ? '' : ` data-tip="${l}"`}>${svg}<span class="seg-txt">${l}</span></button>`;
   }).join('')}</div>`;
-  const modeSeg = `<div class="seg icons" data-key="mode" data-k="mode" role="group" aria-label="How you travel">${Object.entries(MODE_LABEL).map(([k, l]) => `<button data-act="mode" data-mode="${k}" class="${k === x.mode ? 'on' : ''}" aria-label="${l}" data-tip="${l}">${MODE_ICON[k]}</button>`).join('')}</div>`;
-  // A pin and a commute share a layout: the commute's mode joins the title row, its start takes the
-  // pin's place under the icons, and its destination fills the empty slot under it ("Add a destination").
+  const modeSeg = `<div class="seg icons" data-key="mode" data-k="mode" data-fold=".name-row" role="group" aria-label="How you travel">${Object.entries(MODE_LABEL).map(([k, l]) => `<button data-act="mode" data-mode="${k}" class="${k === x.mode ? 'on' : ''}" aria-label="${l}" data-tip="${l}">${MODE_ICON[k]}</button>`).join('')}</div>`;
+  // The pin's icons carry no tooltip: what each one stands for is the user's to decide.
+  // A pin and a commute share a layout, row for row, so the dialog keeps its height between them: the
+  // commute's mode joins the title row, its start takes the pin's place, and its destination takes the
+  // slot of the pin's icons, which are the field's size (reshape morphs one into the other).
   const body = pin
     ? `${nameRow('What to call it, e.g. Home', 'Pin title', PIN_ICONS[x.icon] || PIN_ICONS.pin)}
-       <div class="icon-grid" data-k="icons" role="group" aria-label="Icon">${Object.entries(PIN_ICONS).map(([k, svg]) => `<button data-act="icon" data-icon="${k}" class="${k === (x.icon || 'pin') ? 'on' : ''}" aria-label="${k}" data-tip="${k[0].toUpperCase() + k.slice(1)}">${svg}</button>`).join('')}</div>
        ${placeField(x, 'at', x.label || '', 'Where: search for a place', '', 'first')}
-       <button class="add-to" data-act="to-commute" data-k="second" data-xf><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add a destination<small>makes it a commute</small></button>`
+       <div class="icon-grid" data-k="second" data-xf role="group" aria-label="Icon">${Object.entries(PIN_ICONS).map(([k, svg]) => `<button data-act="icon" data-icon="${k}" class="${k === (x.icon || 'pin') ? 'on' : ''}" aria-label="${k}">${svg}</button>`).join('')}</div>`
     : `${nameRow('e.g. Home to work', 'Commute title', ICON.route, modeSeg)}
        ${placeField(x, 'from', x.from ? x.from.label : '', 'From: search for a place', '<span class="mark from"></span>', 'first')}
        ${placeField(x, 'to', x.to ? x.to.label : '', 'To: search for a place', '<span class="mark to"></span>', 'second', true)}
@@ -2053,12 +2147,16 @@ function reshape(box, change) {
   change();
   if (REDUCED || !box.animate || document.hidden) return;
   const b1 = box.getBoundingClientRect(), seen = new Set();
-  const ghost = ({ el, at }) => { // the old part, back where it stood, fading out; it can't be used
+  const disarm = el => { // an old part kept on screen while it goes: it can't be used or found
     el.inert = true;
+    el.style.pointerEvents = 'none';
     for (const n of [el, ...el.querySelectorAll('[data-k], [data-act], [data-place], [data-field]')]) for (const a of ['data-k', 'data-act', 'data-place', 'data-field']) n.removeAttribute(a);
-    Object.assign(el.style, { position: 'absolute', left: at[0] + 'px', top: at[1] + 'px', width: at[2] + 'px', margin: 0, pointerEvents: 'none' });
+  };
+  const ghost = ({ el, at }, delay = 0) => { // the old part, back where it stood, fading out
+    disarm(el);
+    Object.assign(el.style, { position: 'absolute', left: at[0] + 'px', top: at[1] + 'px', width: at[2] + 'px', margin: 0 });
     box.append(el);
-    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease-in', fill: 'forwards' }).onfinish = () => el.remove();
+    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, delay, easing: 'ease-in', fill: 'forwards' }).onfinish = () => el.remove();
   };
   if (Math.abs(b1.height - b0.height) > 1) {
     box.style.overflow = 'hidden'; // no scroll bar while it springs
@@ -2068,18 +2166,67 @@ function reshape(box, change) {
   for (const el of keyed()) {
     const k = el.dataset.k, was = before.get(k), [x, y] = rel(el, b1);
     seen.add(k);
+    if (!was && 'fold' in el.dataset) { fold(el, true); continue; }
     if (!was) { el.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: 90, easing: SNAP, fill: 'backwards' }); continue; }
     const dx = was.at[0] - x, dy = was.at[1] - y, swap = 'xf' in el.dataset && was.html !== el.outerHTML;
+    // a pin's icons and a commute's To field: the tiles close up into the field, or it parts into them
+    if (swap && was.el.matches('.icon-grid')) {
+      tileBar(was.el, true, { duration: 240, easing: SNAP, fill: 'forwards' });
+      ghost(was, 200);
+      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay: 160, easing: 'ease-out', fill: 'backwards' });
+      continue;
+    }
+    if (swap && el.matches('.icon-grid')) {
+      ghost(was);
+      tileBar(el, false, { duration: SPRING_MS, delay: 90, easing: SPRING, fill: 'backwards' });
+      continue;
+    }
     const frames = [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }];
     if (swap) { ghost(was); frames[0].opacity = 0; frames[1].opacity = 1; }
     if (swap || Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) play(el, frames);
   }
-  for (const [k, was] of before) if (!seen.has(k)) ghost(was);
+  for (const [k, was] of before) {
+    if (seen.has(k)) continue;
+    const row = 'fold' in was.el.dataset && box.querySelector(was.el.dataset.fold);
+    if (!row) { ghost(was); continue; }
+    disarm(was.el);
+    row.append(was.el); // back at the end of its row, which it leaves by closing up
+    const a = fold(was.el, false);
+    if (a) a.onfinish = a.oncancel = () => was.el.remove(); else was.el.remove();
+  }
 }
-// "Add a destination" turns the pin in the dialog into a commute that starts where the pin was;
-// removing the destination turns it back. Only the copy in the dialog changes: Done keeps it, and
+// A part marked data-fold (a commute's mode, at the end of the title row; the attribute names the row)
+// opens out from nothing within its row, or closes up to nothing in it. What shares the row, the
+// title field, gives way to it or takes back the room as it goes, instead of jumping to its new width.
+function fold(el, open) {
+  const cs = getComputedStyle(el), gap = parseFloat(getComputedStyle(el.parentElement).columnGap) || 0;
+  const full = { width: el.offsetWidth + 'px', paddingLeft: cs.paddingLeft, paddingRight: cs.paddingRight, marginLeft: '0px', opacity: 1 };
+  const none = { width: '0px', paddingLeft: '0px', paddingRight: '0px', marginLeft: -gap + 'px', opacity: 0 };
+  el.style.overflow = 'hidden';
+  if (!open) return el.animate([full, none], { duration: 280, easing: SNAP, fill: 'forwards' }); // held shut until it is removed
+  const a = play(el, [none, full]);
+  if (a) a.onfinish = a.oncancel = () => { el.style.overflow = ''; };
+  return a;
+}
+// A row of tiles (the pin's icons) to or from one bar the colour of a field, in the same box: the gaps
+// shut, the tiles square off and take the field's colour, and the icons fade. The row's own rounded
+// corners round the bar's ends.
+function tileBar(row, toBar, timing) {
+  const field = getComputedStyle(document.documentElement).getPropertyValue('--soft').trim();
+  const ends = (a, b) => (toBar ? [a, b] : [b, a]);
+  row.style.overflow = 'hidden';
+  const a = row.animate(ends({ gap: getComputedStyle(row).columnGap }, { gap: '0px' }), timing);
+  for (const b of row.querySelectorAll('button')) {
+    const cs = getComputedStyle(b);
+    b.animate(ends({ borderRadius: cs.borderRadius, backgroundColor: cs.backgroundColor }, { borderRadius: '0px', backgroundColor: field }), timing);
+    if (b.firstElementChild) b.firstElementChild.animate(ends({ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.5)' }), timing);
+  }
+  a.onfinish = a.oncancel = () => { row.style.overflow = ''; }; // a hovered tile grows past it
+}
+// Choosing Commute turns the pin in the dialog into a commute that starts where the pin was;
+// choosing Pin, or removing the destination, turns it back. Only the copy in the dialog changes: Done keeps it, and
 // Cancel, Esc or a click outside leave the stored pin or commute as it was.
-function turnInto(kind) {
+function turnInto(kind, viaSlider) {
   const x = cur(), keep = draft.keep;
   if (!x || (kind === 'commute') === !x.icon) return;
   // words typed in a place field but never picked carry over to the field that takes its place
@@ -2116,7 +2263,7 @@ function turnInto(kind) {
     if (next) $(`#modal input[data-place="${next}"]`).focus({ preventScroll: true });
     const t0 = performance.now(), follow = () => { placeSug(); if (performance.now() - t0 < SPRING_MS) requestAnimationFrame(follow); };
     requestAnimationFrame(follow);
-  } else $('#modal [data-act="to-commute"]').focus({ preventScroll: true });
+  } else $(viaSlider ? '#modal [data-act="kind"].on' : '#modal .icon-grid .on').focus({ preventScroll: true }); // the icons stand where the X was
 }
 function cancelEditor() {
   closeSug();
@@ -2173,7 +2320,7 @@ function setSummary(sum, x) {
   };
 }
 
-// Something new starts as a pin, in the city that has nothing yet; the dialog's "Add a destination"
+// Something new starts as a pin, in the city that has nothing yet; the dialog's Commute | Pin slider
 // turns it into a commute.
 function addItem(from) {
   const used = new Set([...state.pins, ...state.commutes].map(x => x.city));
@@ -2444,8 +2591,7 @@ $('#modal').addEventListener('click', e => {
     $('#modal .badge').innerHTML = PIN_ICONS[x.icon];
   } else if (act === 'pick') {
     setPick({ place: t.dataset.place });
-  } else if (act === 'kind') turnInto(t.dataset.kind);
-  else if (act === 'to-commute') turnInto('commute');
+  } else if (act === 'kind') turnInto(t.dataset.kind, true);
   else if (act === 'to-pin') turnInto('pin');
 });
 $('#modal').addEventListener('input', e => {

@@ -456,13 +456,15 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 .eq b { display: inline-block; font-weight: 680; }
 .eq b.base { color: var(--a-ink); }
 .eq b.over { color: var(--b-ink); }
+/* the size glyph: each city's figure is drawn in a 42px box scaled from its bottom-left corner;
+   script sets the shapes and colours, and the head only shows on a person */
 .glyph { position: relative; width: 42px; height: 42px; flex: none; }
-.glyph i { position: absolute; left: 0; bottom: 0; width: 42px; height: 42px; border: 2px solid; border-radius: 8px; transform-origin: 0 100%; }
-.glyph i.base { border-color: var(--a); }
-.glyph i.over { border-color: var(--b); }
+.glyph .fig { position: absolute; left: 0; bottom: 0; width: 42px; height: 42px; transform-origin: 0 100%; opacity: 0; } /* hidden until there is something to compare */
+.glyph .fig i { position: absolute; display: block; border: 2px solid; }
+.glyph .fig .hd { left: 13px; top: 1px; width: 16px; height: 16px; border-radius: 50%; scale: 0; } /* grows in and out from its centre */
+/* two nearly equal cities: one square, striped in both colours, over the two figures */
+.glyph .even { position: absolute; left: 0; bottom: 0; z-index: 3; width: 42px; height: 42px; border-radius: 8px; transform-origin: 0 100%; opacity: 0; background: repeating-linear-gradient(-45deg, var(--a) 0 5px, var(--b) 5px 10px); }
 .pair .city { background: #fff; }
-.glyph i.base { background: var(--a); }
-.glyph i.over { background: var(--b); }
 .seg.icons button { width: 32px; padding: 0; display: grid; place-items: center; overflow: hidden; flex: none; }
 .seg.icons button.leaving { pointer-events: none; }
 .seg.icons button svg { width: 17px; height: 17px; }
@@ -611,11 +613,10 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 #places-head:focus-visible { outline-offset: -2px; }
 .empty #places-head { flex: 0 1 40px; padding-left: 12px; border-radius: 20px; } /* a circle the size of the plus; it gives way when the spring squeezes the pill */
 #places-head h2 { min-width: 0; margin: 0; font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#places-head svg, #places-count { flex: none; }
+#places-head svg { flex: none; }
 #places-head .head-ic { margin-right: 9px; color: var(--ink-2); }
 #places-head .chev { margin-left: auto; color: var(--ink-3); transition: transform 0.4s var(--spring); }
 #places:not(.collapsed) #places-head .chev { transform: rotate(180deg); }
-#places-count { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--soft); color: var(--ink-2); font-size: 12px; font-weight: 600; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
 /* the pill shows only the icon */
 #places.empty [data-fade] { display: none; }
 #places-body { flex: 0 1 auto; min-height: 0; overflow: hidden auto; }
@@ -677,8 +678,10 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 .seg.labeled button svg { width: 14px; height: 14px; }
 .seg.labeled .seg-txt { overflow: hidden; margin-left: 6px; }
 .seg.labeled button:not(.on) .seg-txt { width: 0; margin-left: 0; opacity: 0; }
-.icon-grid { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-.icon-grid button { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: #eceff2; color: var(--ink-2); transition: background 0.14s, color 0.14s, transform 0.2s var(--spring); }
+/* a pin's icons fill the slot a commute's To field takes, at the field's size: one row of tiles that
+   close up into the field when the pin becomes a commute (tileBar), its corners rounding the bar's ends */
+.icon-grid { display: flex; gap: 4px; margin-top: 6px; border-radius: 8px; }
+.icon-grid button { flex: 1; min-width: 0; height: 34px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: #eceff2; color: var(--ink-2); transition: background 0.14s, color 0.14s, transform 0.2s var(--spring); }
 .icon-grid button svg { width: 15px; height: 15px; }
 .icon-grid button:hover { color: var(--ink); transform: scale(1.08); }
 .icon-grid button.on { background: var(--ink); color: #fff; }
@@ -713,34 +716,9 @@ input.field { -webkit-appearance: none; appearance: none; }
 .end .icon-btn { position: absolute; right: 3px; top: 3px; }
 /* a commute's destination can be dropped, which makes it a pin again */
 .end.drop .field { padding-right: 62px; }
-.end.drop .icon-btn[data-act="to-pin"] { right: 32px; }
-/* a pin's second place: an empty slot where a commute has its destination. Filling it in is what
-   turns the pin into a commute; the slot becomes the To field in place. */
-.add-to {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  height: 34px;
-  margin-top: 6px;
-  padding: 0 10px 0 8px;
-  border: 1px dashed var(--line-2);
-  border-radius: 8px;
-  background: none;
-  color: var(--ink-2);
-  font-size: 13px;
-  font-weight: 550;
-  text-align: left;
-  white-space: nowrap;
-  transition: background 0.14s, border-color 0.14s, color 0.14s;
-}
-.add-to svg { width: 16px; height: 16px; color: var(--ink-3); transition: transform 0.3s var(--spring); }
-.add-to small { margin-left: auto; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 450; color: var(--ink-3); }
+.end.drop .drop-x { right: 32px; } /* a class, not data-act: the copy fading out in reshape keeps it */
 /* these morph the moment they are tapped; a phone's tap highlight would smear across the change */
-.add-to, .end .icon-btn[data-act="to-pin"], #places-top button { -webkit-tap-highlight-color: transparent; }
-@media (max-width: 360px) { .add-to small { display: none; } } /* no room for the hint beside the label */
-@media (hover: hover) { .add-to:hover { border-color: #b9c0c9; background: var(--soft); color: var(--ink); } .add-to:hover svg { transform: rotate(90deg); } }
+.drop-x, #places-top button { -webkit-tap-highlight-color: transparent; }
 /* suggestions: a dropdown that floats under its field */
 #suggest {
   position: fixed;
