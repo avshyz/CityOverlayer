@@ -1462,15 +1462,15 @@ const fmtRatio = r => (r < 10 ? r.toFixed(1) : String(Math.round(r)));
 // The glyph element outlives the panel's re-renders, so each change eases on from what is on screen.
 const GLYPH_RGB = { base: '37, 99, 235', over: '234, 88, 12' };
 const G = { size: 42, min: 4 / 42, gap: 4, personW: 32, personX: 5, personH: 41 };
-const GDUR = { move: 520, paint: 320, morph: 380, head: 520, headDelay: 110, headOut: 150, enter: 560, enterLag: 90, headEnter: 200, exit: 200 };
+const GDUR = { move: 520, paint: 320, morph: 380, head: 520, headDelay: 110, headOut: 180, enter: 560, enterLag: 90, headEnter: 200, exit: 200 };
 const corners = (top, bottom) => ({ borderTopLeftRadius: top, borderTopRightRadius: top, borderBottomRightRadius: bottom, borderBottomLeftRadius: bottom });
 const SHAPE = { // each inside its figure's 42px box; a person is a head over rounded shoulders
-  square: { body: { left: '0px', top: '0px', width: '42px', height: '42px', ...corners('8px 8px', '8px 8px') }, head: { transform: 'scale(0)', opacity: '0' },
+  square: { body: { left: '0px', top: '0px', width: '42px', height: '42px', ...corners('8px 8px', '8px 8px') }, head: { scale: '0' },
             enter: 'translate(21px, 0px) scale(0.4) translate(-21px, 0px)', exit: 'translate(21px, 0px) scale(0.6) translate(-21px, 0px)' },
-  person: { body: { left: '5px', top: '20px', width: '32px', height: '22px', ...corners('16px 15px', '7px 7px') }, head: { transform: 'scale(1)', opacity: '1' },
+  person: { body: { left: '5px', top: '20px', width: '32px', height: '22px', ...corners('16px 15px', '7px 7px') }, head: { scale: '1' },
             enter: 'scale(1, 0)', exit: 'scale(1, 0.01)' }, // people stand up from the ground and sink back into it
 };
-const NO_HEAD = SHAPE.square.head;
+const NO_HEAD = SHAPE.square.head; // heads grow and shrink with `scale`, a number: a transform to scale(0) would jump, not grow
 const px = n => +n.toFixed(2) + 'px';
 function glyphLayout(stat, bigRole, r) {
   const s = Math.max(G.min, Math.sqrt(1 / r)), smallRole = bigRole === 'base' ? 'over' : 'base', figs = {};

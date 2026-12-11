@@ -459,7 +459,7 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 .glyph { position: relative; width: 42px; height: 42px; flex: none; }
 .glyph .fig { position: absolute; left: 0; bottom: 0; width: 42px; height: 42px; transform-origin: 0 100%; opacity: 0; } /* hidden until there is something to compare */
 .glyph .fig i { position: absolute; display: block; border: 2px solid; }
-.glyph .fig .hd { left: 13px; top: 1px; width: 16px; height: 16px; border-radius: 50%; transform-origin: 50% 100%; transform: scale(0); opacity: 0; }
+.glyph .fig .hd { left: 13px; top: 1px; width: 16px; height: 16px; border-radius: 50%; scale: 0; } /* grows in and out from its centre */
 .pair .city { background: #fff; }
 .seg.icons button { width: 32px; padding: 0; display: grid; place-items: center; overflow: hidden; flex: none; }
 .seg.icons button.leaving { pointer-events: none; }
