@@ -568,7 +568,7 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 }
 @keyframes pop { from { transform: scale(0.94) translateY(-4px); } to { transform: none; } }
 .pop h2 { margin: 0 0 6px; font-size: 14px; font-weight: 650; }
-#opts-pop { position: absolute; z-index: 1; top: 48px; right: 0; }
+#opts-pop { position: absolute; z-index: 1; top: 48px; right: 0; max-height: calc(100dvh - 120px); overflow-y: auto; } /* short screens: it scrolls */
 
 /* The points of interest card grows out of the plus. With nothing added it is a pill: the list's icon,
    then the plus. The first pin or commute opens it into the list: it widens to the left and down, so
@@ -838,7 +838,10 @@ input.field { -webkit-appearance: none; appearance: none; }
   /* options and the points of interest card stay along the top; scale, view toggles and zoom share the bottom edge of the map, above the sheet */
   #toolbar { left: 50%; top: auto; bottom: calc(var(--sheet-h, 46%) + 10px); gap: 6px; }
   #toolbar .seg button { padding: 0 10px; }
-  #dock { top: 8px; bottom: calc(var(--sheet-h, 46%) + 188px); } /* clear of the zoom buttons above the sheet */
+  /* clear of the zoom buttons above the sheet where the list still gets 220px; on short phones it reaches down to the
+     toolbar row instead, over the zoom buttons */
+  #dock { top: 8px; bottom: max(var(--sheet-h, 46%) + 70px, min(var(--sheet-h, 46%) + 188px, 100% - 228px)); }
+  #opts-pop { max-height: calc(100dvh - var(--sheet-h, 46%) - 64px); } /* ends above the sheet */
   #toast { left: 50%; top: 60px; bottom: auto; }
   /* the card is narrow: the title needs the room, so the icon keeps the pill's spot */
   #places-head { padding-left: 12px; }
