@@ -1711,7 +1711,7 @@ $('#opts').addEventListener('click', e => {
   glideOverlay({ a: { lat: a[0], lng: a[1] }, b: { lat: b[0], lng: b[1] } });
 });
 
-// ---------- commutes and pins: listed in the corner, added and edited in a dialog ----------
+// ---------- commutes and pins: listed in a card that grows out of the plus, added and edited in a dialog ----------
 const commuteById = id => state.commutes.find(c => c.id === id);
 const pinById = id => state.pins.find(p => p.id === id);
 const itemById = id => commuteById(id) || pinById(id);
@@ -1759,29 +1759,107 @@ function toggleRings(id) {
   drawRings();
   save();
 }
+// The card is one surface that changes shape, the way Framer Motion's layout animations work: the
+// plus stays put in its corner and the card grows out of it. Its width and corners spring from the
+// old shape to the new one. A part that arrives (the add tray, the list) opens to its height and fades
+// in; a part that leaves fades out and closes, and stays laid out until it is gone, so nothing under it
+// jumps. The header's title, count and chevron fade in and out the same way. A change that comes in
+// the middle of a morph carries on from wherever the card is.
+let morphAnims = [], morphRun = 0;
+function morph(box, change) {
+  const shown = el => el.getClientRects().length > 0;
+  const opacity = el => +getComputedStyle(el).opacity;
+  const parts = [...box.querySelectorAll('[data-part]')], fades = [...box.querySelectorAll('[data-fade]')];
+  const w0 = box.getBoundingClientRect().width, r0 = getComputedStyle(box).borderTopLeftRadius;
+  const h0 = parts.map(p => (shown(p) ? p.getBoundingClientRect().height : 0));
+  const in0 = parts.map(p => (shown(p) && p.firstElementChild ? opacity(p.firstElementChild) : 0));
+  const f0 = fades.map(f => (shown(f) ? opacity(f) : 0));
+  for (const a of morphAnims) a.cancel();
+  morphAnims = [];
+  box.querySelectorAll('.stay').forEach(el => el.classList.remove('stay'));
+  box.classList.remove('morphing');
+  change();
+  if (!box.dataset.seen) { box.dataset.seen = '1'; return; } // nothing animates on first load
+  if (REDUCED || !box.animate || document.hidden) return;
+  // fill both: a delayed part waits in its first frame, and a finished one holds its last until cleanup
+  const run = (el, frames, opts) => morphAnims.push(el.animate(frames, { duration: SPRING_MS, easing: SPRING, fill: 'both', ...opts }));
+  const w1 = box.getBoundingClientRect().width, r1 = getComputedStyle(box).borderTopLeftRadius;
+  if (Math.abs(w1 - w0) > 0.5 || r0 !== r1) run(box, { width: [w0 + 'px', w1 + 'px'], borderRadius: [r0, r1] });
+  parts.forEach((p, i) => {
+    const on = shown(p), inner = p.firstElementChild, h1 = on ? p.getBoundingClientRect().height : 0;
+    if (!on && h0[i]) p.classList.add('stay');
+    if (Math.abs(h1 - h0[i]) > 0.5) run(p, { height: [h0[i] + 'px', h1 + 'px'] });
+    if (!inner || in0[i] === +on) return;
+    if (!on) run(inner, { opacity: [in0[i], 0] }, { duration: 150, easing: 'ease-in' }); // exits are quicker than entrances
+    else if (!h0[i]) run(inner, { opacity: [0, 1], transform: ['translateY(-6px)', 'none'] }, { duration: 320, delay: 70, easing: SNAP });
+    else run(inner, { opacity: [in0[i], 1] }, { duration: 200, easing: SNAP });
+  });
+  fades.forEach((f, i) => {
+    const on = shown(f);
+    if (f0[i] === +on) return;
+    if (!on) { f.classList.add('stay'); run(f, { opacity: [f0[i], 0] }, { duration: 140, easing: 'ease-in' }); }
+    else run(f, { opacity: [f0[i], 1] }, { duration: 260, delay: f0[i] ? 0 : 90, easing: 'ease-out' });
+  });
+  if (!morphAnims.length) return;
+  const id = ++morphRun;
+  box.classList.add('morphing'); // the list does not show a scroll bar while its height springs
+  Promise.all(morphAnims.map(a => a.finished)).then(() => {
+    if (id !== morphRun) return;
+    box.querySelectorAll('.stay').forEach(el => el.classList.remove('stay'));
+    box.classList.remove('morphing');
+    for (const a of morphAnims) a.cancel();
+    morphAnims = [];
+  }, () => {}); // cancelled: a newer morph has taken over
+}
+
+// With nothing listed for the two cities, the card is a pill: the list's icon and the plus. The plus
+// opens the add tray in the card, under it; the first commute or pin opens the card into the list.
+let adding = false; // the add tray is open
+let placesSig = '';
 function renderPlaces() {
   const order = x => (roleOf(x.city) === 'base' ? 0 : 1); // same order as the city cards
   const rows = [...state.commutes, ...state.pins].filter(x => roleOf(x.city)).sort((x, y) => order(x) - order(y)); // others stay stored
-  const box = $('#places'), first = !$('#items').dataset.seen, was = box.hidden, h0 = box.offsetHeight, unfolded = placesOpen();
-  box.hidden = !rows.length;
-  box.classList.toggle('collapsed', !unfolded);
-  $('#places-head').setAttribute('aria-expanded', unfolded);
-  $('#places-count').textContent = rows.length;
-  flip($('#items'), () => {
-    $('#items').innerHTML = rows.map(rowHtml).join('');
-    syncRingButtons();
-  });
+  const empty = !rows.length, unfolded = placesOpen(), items = rows.map(rowHtml).join('');
   const a = state.commutes.find(c => c.city === state.base && done(c)), b = state.commutes.find(c => c.city === state.over && done(c));
-  swapHtml($('#align'), a && b
-    ? `<div class="align"><span>Line the commutes up at their</span><div class="seg" data-key="align">${[['from', 'Starts'], ['to', 'Ends']].map(([k, l]) => `<button data-end="${k}" class="${alignedAt(a, b) === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>` : '');
-  if (first) return; // nothing animates on first load
-  if (was && !box.hidden) play(box, [{ opacity: 0, transform: 'translateY(14px) scale(0.96)' }, { opacity: 1, transform: 'none' }]);
-  else grow(box, h0);
+  const align = a && b
+    ? `<div class="align"><span>Line the commutes up at their</span><div class="seg" data-key="align">${[['from', 'Starts'], ['to', 'Ends']].map(([k, l]) => `<button data-end="${k}" class="${alignedAt(a, b) === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>` : '';
+  const sig = [empty, adding, unfolded, items, align].join('\n');
+  if (sig === placesSig) return; // called after every change and drag; most leave the card as it is
+  const box = $('#places'), body = $('#places-body'), head = $('#places-head'), listWas = body.getClientRects().length > 0;
+  morph(box, () => {
+    box.classList.toggle('empty', empty);
+    box.classList.toggle('pill', empty && !adding);
+    box.classList.toggle('adding', adding);
+    box.classList.toggle('collapsed', !unfolded);
+    $('#add-menu').hidden = !adding;
+    body.hidden = empty || !unfolded;
+    // with nothing to fold, the header is a second way to the add tray
+    head.setAttribute('aria-controls', empty ? 'add-menu' : 'places-body');
+    head.setAttribute('aria-expanded', empty ? adding : unfolded);
+    if (empty && !adding) head.dataset.tip = 'Points of interest: the commutes and pins you add'; else delete head.dataset.tip;
+    $('#places-count').textContent = rows.length;
+    const render = () => { $('#items').innerHTML = items; syncRingButtons(); };
+    if (listWas && !body.hidden) flip($('#items'), render); // rows already in view move to their new places
+    else { render(); $('#items').dataset.seen = '1'; } // the list fades in as a whole
+    swapHtml($('#align'), align);
+  });
+  placesSig = sig;
+}
+function setAdding(on, viaKeys) {
+  if (adding === on) return;
+  adding = on;
+  const b = $('#add-btn');
+  b.setAttribute('aria-expanded', on);
+  b.setAttribute('aria-label', on ? 'Close' : 'Add a commute or a pin');
+  if (on) delete b.dataset.tip; else b.dataset.tip = 'Add a commute or a pin'; // a tip under the plus would cover the tray
+  renderPlaces();
+  if (on && viaKeys) $('#add-menu button').focus();
 }
 
 // The list can be folded to its header; on small screens it starts folded so the map stays clear.
 const placesOpen = () => (state.placesOpen == null ? !matchMedia('(max-width: 760px)').matches : state.placesOpen);
-$('#places-head').addEventListener('click', () => {
+$('#places-head').addEventListener('click', e => {
+  if ($('#places').classList.contains('empty')) { setAdding(!adding, e.detail === 0); return; }
   state.placesOpen = !placesOpen();
   renderPlaces();
   save();
@@ -1836,8 +1914,9 @@ function syncModal() {
   if (show === !layer.hidden) return;
   if (show) {
     layer.hidden = false;
+    modal.style.transformOrigin = ''; // openEditor moves it to the row or choice the dialog came from
     play(scrim, [{ opacity: 0 }, { opacity: 1 }], 220, 'ease-out');
-    play(modal, [{ opacity: 0, transform: 'translateY(16px) scale(0.94)' }, { opacity: 1, transform: 'none' }]);
+    play(modal, [{ opacity: 0, transform: 'scale(0.92)' }, { opacity: 1, transform: 'none' }]);
   } else {
     const hide = () => { layer.hidden = !(!!draft && !pick && !edit); };
     const out = play(modal, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(10px) scale(0.96)' }], 160, 'ease-in');
@@ -1847,10 +1926,15 @@ function syncModal() {
 }
 // Edits happen on a copy. The list and the map only change when Done is pressed;
 // Cancel, the close button, Esc and a click outside all throw the copy away.
-function openEditor(x, isNew) {
+// The dialog grows out of what opened it (a row of the list, or a choice in the add tray) and
+// shrinks back toward it when it closes.
+function openEditor(x, isNew, from) {
+  const src = from && from.getBoundingClientRect();
   draft = { isNew, data: isNew ? x : JSON.parse(JSON.stringify(x)) };
   syncModal(); // show first, so the segmented controls can measure themselves
   renderModal();
+  const modal = $('#modal'), r = modal.getBoundingClientRect();
+  if (src && !$('#modal-layer').hidden) modal.style.transformOrigin = `${src.left + src.width / 2 - r.left}px ${src.top + src.height / 2 - r.top}px`;
 }
 function cancelEditor() {
   closeSug();
@@ -1909,14 +1993,14 @@ function alignedAt(a, o) {
   }
   return null;
 }
-function addItem(type) {
+function addItem(type, from) {
   const list = type === 'pin' ? state.pins : state.commutes, used = new Set(list.map(x => x.city));
   const c = [state.base, state.over].find(x => !used.has(x)) || state.base;
   const x = type === 'pin'
     ? { id: newId(), city: c, name: '', icon: 'pin', lat: null, lng: null, label: '' }
     : { id: newId(), city: c, name: '', mode: 'car', from: null, to: null, route: null };
-  togglePop(null);
-  openEditor(x, true);
+  openEditor(x, true, from);
+  setAdding(false); // the tray closes behind the dialog
   const name = $('#modal [data-field="name"]');
   if (name) name.focus();
 }
@@ -2085,23 +2169,21 @@ function setPick(p) { // p: { place } for the item in the dialog, or null
   update();
 }
 
-// Floating buttons: add (commute or pin) and map options. One popover at a time.
-const pops = { add: [$('#add-btn'), $('#add-menu')], opts: [$('#opts-btn'), $('#opts-pop')] };
-function togglePop(name) { // null closes both
-  for (const [k, [btn, pop]] of Object.entries(pops)) {
-    const show = k === name && pop.hidden;
-    pop.hidden = !show;
-    btn.setAttribute('aria-expanded', show);
-  }
+// Map options: a popover that drops from the top right, over the card, growing from its button.
+function toggleOpts(show = $('#opts-pop').hidden) {
+  const pop = $('#opts-pop'), btn = $('#opts-btn');
+  pop.hidden = !show;
+  btn.setAttribute('aria-expanded', show);
+  if (!show) return;
+  const p = pop.getBoundingClientRect(), b = btn.getBoundingClientRect();
+  pop.style.transformOrigin = `${b.left + b.width / 2 - p.left}px ${b.top + b.height / 2 - p.top}px`;
 }
-$('#add-btn').addEventListener('click', () => togglePop('add'));
-$('#opts-btn').addEventListener('click', () => togglePop('opts'));
-$('#add-menu').addEventListener('click', e => {
-  const b = e.target.closest('button[data-add]');
-  if (b) addItem(b.dataset.add);
-});
-// Capture phase: a press anywhere else closes the popover even when the map swallows the event.
-document.addEventListener('pointerdown', e => { if (!e.target.closest('.pop, .fab')) togglePop(null); }, true);
+$('#opts-btn').addEventListener('click', () => toggleOpts());
+// Capture phase: a press anywhere else closes the popover or the add tray, even when the map swallows the event.
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest('#opts-pop, #opts-btn')) toggleOpts(false);
+  if (adding && !e.target.closest('#places')) setAdding(false);
+}, true);
 
 // Tooltips for anything carrying data-tip, placed clear of the viewport edges.
 const tooltip = $('#tooltip');
@@ -2123,12 +2205,14 @@ document.addEventListener('pointerdown', () => { tooltip.hidden = true; }, true)
 $('#places').addEventListener('click', e => {
   const t = e.target.closest('button');
   if (!t) return;
+  if (t.id === 'add-btn') { setAdding(!adding, e.detail === 0); return; }
+  if (t.dataset.add) { addItem(t.dataset.add, t); return; }
   if (t.dataset.ring) {
     toggleRings(t.dataset.ring);
     if (t.matches(':hover, :focus-visible')) showTip(t); // the tip now says what a second click does
     return;
   }
-  if (t.dataset.id) { openEditor(itemById(t.dataset.id), false); return; }
+  if (t.dataset.id) { openEditor(itemById(t.dataset.id), false, t.closest('.item-row')); setAdding(false); return; }
   if (!t.dataset.end) return;
   // line both commutes up at their starts or ends
   const end = t.dataset.end;
@@ -2565,8 +2649,12 @@ function renderCompass() {
 
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  if (!$('#add-menu').hidden || !$('#opts-pop').hidden) togglePop(null);
-  else if (pick) setPick(null);
+  if (!$('#opts-pop').hidden) toggleOpts(false);
+  else if (adding) {
+    const back = $('#add-menu').contains(document.activeElement);
+    setAdding(false);
+    if (back) $('#add-btn').focus();
+  } else if (pick) setPick(null);
   else if (draft) cancelEditor();
   else if (edit) closePicker(false);
 });
