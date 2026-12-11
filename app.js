@@ -1462,7 +1462,9 @@ const fmtRatio = r => (r < 10 ? r.toFixed(1) : String(Math.round(r)));
 // The glyph element outlives the panel's re-renders, so each change eases on from what is on screen.
 const GLYPH_RGB = { base: '37, 99, 235', over: '234, 88, 12' };
 const G = { size: 42, min: 4 / 42, gap: 4, personW: 32, personX: 5, personH: 41 };
-const GDUR = { move: 520, paint: 320, morph: 380, head: 520, headDelay: 110, headOut: 180, enter: 560, enterLag: 90, headEnter: 200, exit: 200 };
+// A head waits until the shoulders have formed (headDelay) or stood up (headEnter), then pops on with a quick overshoot.
+const GDUR = { move: 520, paint: 320, morph: 380, head: 360, headDelay: 440, headOut: 180, enter: 560, enterLag: 90, headEnter: 300, exit: 200 };
+const POP = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
 const corners = (top, bottom) => ({ borderTopLeftRadius: top, borderTopRightRadius: top, borderBottomRightRadius: bottom, borderBottomLeftRadius: bottom });
 const SHAPE = { // each inside its figure's 42px box; a person is a head over rounded shoulders
   square: { body: { left: '0px', top: '0px', width: '42px', height: '42px', ...corners('8px 8px', '8px 8px') }, head: { scale: '0' },
@@ -1529,7 +1531,7 @@ function drawGlyph(lay, tip, animate) {
       const lag = role === lay.bigRole ? 0 : d.enterLag || 0;
       tween(bd, { ...shape.body, ...paint }, 0);
       tween(hd, { ...NO_HEAD, ...paint }, 0);
-      tween(hd, shape.head, d.head, SPRING, lag + d.headEnter); // a person's head pops on once the shoulders are up
+      tween(hd, shape.head, d.head, POP, lag + d.headEnter); // a person's head pops on once the shoulders are up
       if (f.getAnimations) f.getAnimations().forEach(a => a.cancel());
       Object.assign(f.style, { transform: t.t, opacity: '1' });
       if (d.enter && !REDUCED && f.animate) f.animate([{ transform: `${t.t} ${shape.enter}`, opacity: 0 }, { transform: t.t, opacity: 1 }], { duration: d.enter, easing: SPRING, delay: lag, fill: 'backwards' });
@@ -1538,9 +1540,9 @@ function drawGlyph(lay, tip, animate) {
     if (was.shape === lay.shape) {
       tween(bd, { ...shape.body, ...paint }, d.paint, 'ease');
       tween(hd, { ...shape.head, ...paint }, d.paint, 'ease');
-    } else if (lay.shape === 'person') { // the sides draw in to shoulders, then a head rises out of the top
+    } else if (lay.shape === 'person') { // the sides draw in to shoulders; a beat later the head pops on
       tween(bd, { ...shape.body, ...paint }, d.morph, SNAP);
-      tween(hd, { ...shape.head, ...paint }, d.head, SPRING, d.headDelay);
+      tween(hd, { ...shape.head, ...paint }, d.head, POP, d.headDelay);
     } else { // the head sinks first, then the shoulders square off
       tween(hd, { ...shape.head, ...paint }, d.headOut, 'ease-in');
       tween(bd, { ...shape.body, ...paint }, d.morph, SNAP, d.headOut && d.headOut * 0.4);
