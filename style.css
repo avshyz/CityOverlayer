@@ -499,7 +499,10 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 .city-top .seg.leaving { position: absolute; right: 0; pointer-events: none; }
 .city .seg.icons button { width: 30px; }
 .km { margin-left: auto; font-size: 18px; font-weight: 680; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.km small { display: inline-block; font-size: 12px; font-weight: 500; color: var(--ink-3); letter-spacing: 0; white-space: pre; }
+.km small { position: relative; display: inline-block; font-size: 12px; font-weight: 500; color: var(--ink-3); letter-spacing: 0; white-space: pre; }
+.km .km-unit { display: inline-block; }
+/* the unit's word before a switch between km² and people, fading where it stood */
+.km .km-unit-was { position: absolute; left: 0; top: 0; pointer-events: none; }
 .km .built { display: inline-block; overflow: hidden; vertical-align: bottom; white-space: pre; }
 .km .built.off { width: 0; opacity: 0; }
 .city-sub { position: relative; display: flex; align-items: baseline; gap: 10px; margin-top: 6px; }

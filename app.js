@@ -648,21 +648,30 @@ function grow(el, h0) { // spring a container from its old height to its new one
 }
 
 // A number counts from its last value to the new one. key identifies the number across re-renders.
+// With log (square kilometres to people and back) it counts on a log scale, so each order of magnitude
+// gets its moment (891, 4.2k, 65.6k, 3.91M) instead of the first frame leaping most of the way, and
+// on the way it is written with mid, a format that suits both units.
 const lastNum = new Map();
-const shownNum = new Map(); // the value on screen right now, so an interrupted count carries on from it
-function tweenNum(el, key, to, fmt) {
-  const from = shownNum.has(key) ? shownNum.get(key) : lastNum.get(key);
+const shownNum = new Map(); // what is on screen mid-count, so an interrupted count carries on from it: { v, log, mid }
+function tweenNum(el, key, to, fmt, opts = {}) {
+  const was = shownNum.get(key), from = was ? was.v : lastNum.get(key);
+  const log = !!(opts.log || (was && was.log)) && from > 0 && to > 0, mid = opts.mid || (was && was.mid) || fmt;
   lastNum.set(key, to);
   shownNum.delete(key);
-  if (from == null || fmt(from) === fmt(to) || REDUCED || document.hidden) return;
-  const t0 = performance.now();
-  el.textContent = fmt(from);
-  shownNum.set(key, from);
+  if (from == null || REDUCED || document.hidden) return;
+  if (mid(from) === fmt(to)) { el.textContent = fmt(to); return; }
+  const ms = log ? 420 : 280, a = log ? Math.log(from) : from, b = log ? Math.log(to) : to;
+  el.textContent = mid(from);
+  shownNum.set(key, { v: from, log, mid });
+  // The clock starts at the first frame, not now: the map is redrawn after this, and a slow redraw would
+  // otherwise eat the start of the count.
+  let t0 = null;
   const step = now => {
     if (!el.isConnected) return; // a newer render replaced it and took over from shownNum
-    const t = Math.min(1, (now - t0) / 280), k = 1 - Math.pow(1 - t, 4), v = from + (to - from) * k;
-    el.textContent = fmt(v);
-    if (t < 1) { shownNum.set(key, v); requestAnimationFrame(step); } else shownNum.delete(key);
+    if (t0 == null) t0 = now;
+    const t = Math.min(1, (now - t0) / ms), k = log ? 1 - Math.pow(1 - t, 3) : 1 - Math.pow(1 - t, 4), x = a + (b - a) * k, v = log ? Math.exp(x) : x;
+    if (t < 1) { el.textContent = mid(v); shownNum.set(key, { v, log, mid }); requestAnimationFrame(step); }
+    else { el.textContent = fmt(to); shownNum.delete(key); }
   };
   requestAnimationFrame(step);
 }
@@ -1461,6 +1470,9 @@ function swapHtml(box, html) {
 const statOf = v => v[state.stat];
 const fmtNum = v => (v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString('en'));
 const fmtStat = v => (state.stat === 'pop' ? fmtPop(v) : fmtNum(v));
+// While a figure counts between square kilometres and people: short with k and M once it is large, as
+// people are, and with a decimal when it is small, as an area is.
+const fmtEither = v => (v >= 1e4 ? fmtPop(v) : fmtNum(v));
 const fmtRatio = r => (r < 10 ? r.toFixed(1) : String(Math.round(r)));
 // The size glyph has one square per city, both the same element scaled from the bottom-left corner.
 // The larger city's is full size and faint; the smaller city's is scaled to true relative area and
@@ -1507,7 +1519,7 @@ function renderCities() {
           ${c.presets.map((p, i) => `<button data-act="preset" data-preset="${p.id}" class="${s.preset === p.id ? 'on' : ''}" data-tip="${esc(p.label)}" aria-label="${esc(p.label)}">${extentIcon(i, c.presets.length)}</button>`).join('')}</div>` : ''}</div>
       <div class="city-sub">
         <span class="current" data-tip="${esc(current)}">${esc(current)}</span>
-        <span class="km"${pop ? ` data-tip="${esc(c.popNote)}"` : ''}><span class="num">${fmtStat(statOf(v))}</span><small>${pop ? ' people' : ' km²'}<span class="built${state.stat === 'built' ? '' : ' off" aria-hidden="true'}"> built</span></small></span></div>
+        <span class="km"${pop ? ` data-tip="${esc(c.popNote)}"` : ''}><span class="num">${fmtStat(statOf(v))}</span><small><span class="km-unit">${pop ? ' people' : ' km²'}</span><span class="built${state.stat === 'built' ? '' : ' off" aria-hidden="true'}"> built</span></small></span></div>
     </div>`;
   };
   let eq = '<span class="note">Nothing to compare yet.</span>', glyph = '', squares = null, bigRole = '', r = 0;
@@ -1529,10 +1541,13 @@ function renderCities() {
   }
   const panel = $('#panel'), seen = !!$('#cities').dataset.seen, h0 = seen ? panel.offsetHeight : 0; // no growing-in on first load
   // A card whose new city has no slider lets the old one fade out where it stood (a swap carries it along instead).
-  const oldSeg = {};
+  const oldSeg = {}, oldWords = {};
+  // the words after a figure as they are on screen, mid-change if the statistic was switched again quickly
+  const look = e => ({ text: e.textContent, w: e.getBoundingClientRect().width, o: +getComputedStyle(e).opacity });
   if (!swapped) for (const role of ['base', 'over']) {
-    const seg = $(`#cities .city.${role} .seg`);
+    const seg = $(`#cities .city.${role} .seg`), unit = $(`#cities .city.${role} .km-unit`);
     if (seg) oldSeg[role] = { seg, top: seg.offsetTop };
+    if (unit) oldWords[role] = { unit: look(unit), built: look($(`#cities .city.${role} .km .built`)) };
   }
   // the two names are keyed by role, so when the larger city changes they trade places
   flip($('#cities'), () => swapHtml($('#cities'), `<div class="hero">${glyph}<div class="eq">${eq}</div></div>
@@ -1556,23 +1571,43 @@ function renderCities() {
         setTimeout(() => ghost.remove(), 190);
       }
     }
-    // Between square kilometres and people the number does not count across: the figure cross-fades instead.
-    const recount = !!lastStat && (lastStat === 'pop') !== (state.stat === 'pop');
-    if (recount) {
-      lastNum.delete('km-' + role);
-      shownNum.delete('km-' + role);
-      if (!REDUCED && !swapped) play(el.querySelector('.km'), [{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }], 260, SNAP);
-    }
-    tweenNum(el.querySelector('.num'), 'km-' + role, statOf(V[role]), fmtStat);
+    // Between square kilometres and people the figure counts across too, on a log scale (see tweenNum).
+    const across = !!lastStat && (lastStat === 'pop') !== (state.stat === 'pop');
+    tweenNum(el.querySelector('.num'), 'km-' + role, statOf(V[role]), fmtStat, across ? { log: true, mid: fmtEither } : {});
     swapText(el.querySelector('.sel.name'), 'name-' + role, V[role].c.name);
     swapText(el.querySelector('.current'), 'current-' + role);
     // On the statistic toggle the word "built" fades while it still has its room, and the line slides
-    // to close or open that room afterwards or before, so nothing is ever clipped mid-word.
-    const word = el.querySelector('.km .built'), w = word.scrollWidth + 'px', on = state.stat === 'built', ease = 'cubic-bezier(0.4, 0, 0.2, 1)';
-    if (lastStat && lastStat !== state.stat && !recount) {
-      play(word, on
-        ? [{ width: '0px', opacity: 0, easing: ease }, { width: w, opacity: 0, offset: 0.55 }, { width: w, opacity: 1 }]
-        : [{ width: w, opacity: 1 }, { width: w, opacity: 0, offset: 0.4, easing: ease }, { width: '0px', opacity: 0 }], 300, 'linear');
+    // to close or open that room afterwards or before, so nothing is ever clipped mid-word. The unit's
+    // word changes the same way: the old word fades where it stood, the room for the new one opens
+    // before it fades in, or closes once the old one is gone. Each starts from where it was on screen.
+    const words = oldWords[role], ease = 'cubic-bezier(0.4, 0, 0.2, 1)';
+    const settle = (e, from, w, o) => { // caught mid-change by a render that keeps it as it is
+      if (Math.abs(from.w - w) > 0.5 || Math.abs(from.o - o) > 0.01) play(e, [{ width: from.w + 'px', opacity: from.o }, { width: w + 'px', opacity: o }], 200, SNAP);
+    };
+    if (words && !REDUCED) {
+      const word = el.querySelector('.km .built'), w = word.scrollWidth, on = state.stat === 'built', b0 = words.built;
+      if ((lastStat === 'built') !== on) {
+        play(word, on
+          ? [{ width: b0.w + 'px', opacity: b0.o, easing: ease }, { width: w + 'px', opacity: b0.o, offset: 0.55 }, { width: w + 'px', opacity: 1 }]
+          : [{ width: b0.w + 'px', opacity: b0.o }, { width: b0.w + 'px', opacity: 0, offset: 0.4, easing: ease }, { width: '0px', opacity: 0 }], 300, 'linear');
+      } else settle(word, b0, on ? w : 0, on ? 1 : 0);
+
+      const unit = el.querySelector('.km-unit'), u0 = words.unit, w1 = unit.getBoundingClientRect().width;
+      if (u0.text !== unit.textContent) {
+        if (u0.o > 0.01) {
+          const ghost = document.createElement('span');
+          ghost.className = 'km-unit-was';
+          ghost.style.opacity = 0; // and stays gone once its fade ends, until it is removed
+          ghost.setAttribute('aria-hidden', 'true');
+          ghost.textContent = u0.text;
+          unit.parentNode.appendChild(ghost);
+          play(ghost, [{ opacity: u0.o }, { opacity: 0, offset: 0.4 }, { opacity: 0 }], 300, 'linear');
+          setTimeout(() => ghost.remove(), 300);
+        }
+        play(unit, w1 > u0.w
+          ? [{ width: u0.w + 'px', opacity: 0, easing: ease }, { width: w1 + 'px', opacity: 0, offset: 0.55 }, { width: w1 + 'px', opacity: 1 }]
+          : [{ width: u0.w + 'px', opacity: 0 }, { width: u0.w + 'px', opacity: 0, offset: 0.4, easing: ease }, { width: w1 + 'px', opacity: 1 }], 300, 'linear');
+      } else settle(unit, u0, w1, 1);
     }
     if (seg) segItems(seg, 'preset-' + role); else lastCount.delete('preset-' + role);
   }
