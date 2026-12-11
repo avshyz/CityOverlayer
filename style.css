@@ -12,7 +12,7 @@
   --canvas: #e2e6eb;
   --panel-w: 364px;
   /* the points of interest card, open: narrower only where it would reach the panel */
-  --poi-w: min(328px, calc(100vw - var(--panel-w) - 4 * var(--gap) - 48px));
+  --poi-w: min(328px, calc(100vw - var(--panel-w) - 4 * var(--gap)));
   --gap: 12px;
   --spring: cubic-bezier(0.34, 1.3, 0.64, 1);
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 10px 28px rgba(16, 24, 40, 0.12);
@@ -23,8 +23,10 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 /* phones: no pull-to-refresh, and a double-tap never zooms the page (on the map it zooms the map);
-   pinching the page still works outside the map. The map's own touch-action (none) still applies. */
-html, body { overscroll-behavior: none; }
+   pinching the page still works outside the map. The map's own touch-action (none) still applies.
+   contain, not none: it already stops pull-to-refresh, and Chrome reads the root's value for the rubber band of
+   every scroller on the page, so none would also flatten the bounce of the sheet on phones. */
+html, body { overscroll-behavior: contain; }
 * { touch-action: manipulation; }
 body {
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -361,7 +363,7 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
   z-index: 20;
   top: var(--gap);
   left: var(--gap);
-  bottom: var(--gap);
+  bottom: calc(2 * var(--gap) + 40px); /* clear of the map options button under it */
   width: var(--panel-w);
   display: flex;
   flex-direction: column;
@@ -523,9 +525,9 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 .swap svg { width: 14px; height: 14px; }
 .swap:hover { background: var(--soft); color: var(--ink); transform: translateY(-50%) rotate(180deg); }
 
-/* ---------- top right: map options, and the points of interest card ---------- */
+/* ---------- top right: the points of interest card ---------- */
 /* The dock reaches down to just above the zoom buttons (compass included); the card's list scrolls
-   inside that. The map-options popover drops over the card, right-aligned. */
+   inside that. */
 #dock {
   top: var(--gap);
   right: var(--gap);
@@ -566,8 +568,13 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
   animation: pop 0.4s var(--spring);
 }
 @keyframes pop { from { transform: scale(0.94) translateY(-4px); } to { transform: none; } }
+@keyframes pop-up { from { transform: scale(0.94) translateY(4px); } to { transform: none; } }
 .pop h2 { margin: 0 0 6px; font-size: 14px; font-weight: 650; }
-#opts-pop { position: absolute; z-index: 1; top: 48px; right: 0; max-height: calc(100dvh - 120px); overflow-y: auto; } /* short screens: it scrolls */
+/* ---------- bottom left: map options ---------- */
+/* Under the panel, which ends above it. The popover opens upward over the panel, left-aligned: above the panel's
+   layer, which is why the button lives outside the stage. On short screens it scrolls. */
+#opts-dock { position: fixed; z-index: 21; left: var(--gap); bottom: var(--gap); }
+#opts-pop { position: absolute; left: 0; bottom: 48px; max-height: calc(100dvh - 2 * var(--gap) - 48px); overflow-y: auto; animation-name: pop-up; }
 
 /* The points of interest card grows out of the plus. With nothing added it is a pill: the list's icon,
    then the plus. The first pin or commute opens it into the list: it widens to the left and down, so
@@ -632,13 +639,16 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 #scrim { position: absolute; inset: 0; background: rgba(20, 23, 28, 0.26); }
 #modal { position: relative; width: min(400px, 100%); max-height: 100%; overflow: hidden auto; padding: 14px; }
 .modal-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.modal-head h2 { margin: 0 8px 0 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
 .modal-head .seg { min-width: 0; }
 .modal-head .icon-btn { margin-left: auto; }
-/* the badge is as tall as the title field beside it */
+/* the badge, and a commute's mode slider at the end, are as tall as the title field between them */
 .name-row { display: flex; gap: 6px; }
 .name-row .badge { width: 34px; height: 34px; border-radius: 8px; }
 .name-row .badge svg { width: 17px; height: 17px; }
+.name-row .field { flex: 1; min-width: 0; }
+.name-row .seg { flex: none; }
+.name-row .seg button { width: 30px; height: 30px; border-radius: 6px; }
+.name-row .seg button svg { width: 16px; height: 16px; }
 /* a row: the item, then (for a pin) the distance-rings button on the right, its icon in line with the chevron above */
 .item-row { display: flex; align-items: center; border-radius: 12px; transition: background 0.14s; }
 .item-row:hover { background: var(--soft); }
@@ -656,16 +666,21 @@ button svg, .badge svg, .role-ic svg, .lbl.pinm svg { width: 16px; height: 16px;
 .item-main b { display: block; font-size: 13.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .item-main small { display: block; font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .editor .field { background: var(--soft); }
-.ed-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
-.ed-row .seg:first-child { margin-right: auto; }
 .seg .dot { width: 8px; height: 8px; margin-right: 6px; vertical-align: 1px; }
 .dot.base { background: var(--a); }
 .dot.over { background: var(--b); }
-.ed-row .seg, .modal-head .seg { padding: 2px; border-radius: 8px; }
-.ed-row .seg .thumb, .modal-head .seg .thumb { top: 2px; bottom: 2px; border-radius: 6px; }
-.ed-row .seg button, .modal-head .seg button { height: 28px; padding: 0 8px; font-size: 12px; border-radius: 6px; }
-.icon-grid { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-.icon-grid button { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: #eceff2; color: var(--ink-2); transition: background 0.14s, color 0.14s, transform 0.2s var(--spring); }
+.name-row .seg, .modal-head .seg { padding: 2px; border-radius: 8px; }
+.name-row .seg .thumb, .modal-head .seg .thumb { top: 2px; bottom: 2px; border-radius: 6px; }
+.modal-head .seg button { height: 28px; padding: 0 8px; font-size: 12px; border-radius: 6px; }
+/* icons, and the words of the chosen option only: script opens and folds them as the choice moves */
+.seg.labeled button { display: inline-flex; align-items: center; padding: 0 7px; }
+.seg.labeled button svg { width: 14px; height: 14px; }
+.seg.labeled .seg-txt { overflow: hidden; margin-left: 6px; }
+.seg.labeled button:not(.on) .seg-txt { width: 0; margin-left: 0; opacity: 0; }
+/* a pin's icons fill the slot a commute's To field takes, at the field's size: one row of tiles that
+   close up into the field when the pin becomes a commute (tileBar), its corners rounding the bar's ends */
+.icon-grid { display: flex; gap: 4px; margin-top: 6px; border-radius: 8px; }
+.icon-grid button { flex: 1; min-width: 0; height: 34px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: #eceff2; color: var(--ink-2); transition: background 0.14s, color 0.14s, transform 0.2s var(--spring); }
 .icon-grid button svg { width: 15px; height: 15px; }
 .icon-grid button:hover { color: var(--ink); transform: scale(1.08); }
 .icon-grid button.on { background: var(--ink); color: #fff; }
@@ -700,34 +715,9 @@ input.field { -webkit-appearance: none; appearance: none; }
 .end .icon-btn { position: absolute; right: 3px; top: 3px; }
 /* a commute's destination can be dropped, which makes it a pin again */
 .end.drop .field { padding-right: 62px; }
-.end.drop .icon-btn[data-act="to-pin"] { right: 32px; }
-/* a pin's second place: an empty slot where a commute has its destination. Filling it in is what
-   turns the pin into a commute; the slot becomes the To field in place. */
-.add-to {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  height: 34px;
-  margin-top: 6px;
-  padding: 0 10px 0 8px;
-  border: 1px dashed var(--line-2);
-  border-radius: 8px;
-  background: none;
-  color: var(--ink-2);
-  font-size: 13px;
-  font-weight: 550;
-  text-align: left;
-  white-space: nowrap;
-  transition: background 0.14s, border-color 0.14s, color 0.14s;
-}
-.add-to svg { width: 16px; height: 16px; color: var(--ink-3); transition: transform 0.3s var(--spring); }
-.add-to small { margin-left: auto; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 450; color: var(--ink-3); }
+.end.drop .drop-x { right: 32px; } /* a class, not data-act: the copy fading out in reshape keeps it */
 /* these morph the moment they are tapped; a phone's tap highlight would smear across the change */
-.add-to, .end .icon-btn[data-act="to-pin"], #places-top button { -webkit-tap-highlight-color: transparent; }
-@media (max-width: 360px) { .add-to small { display: none; } } /* no room for the hint beside the label */
-@media (hover: hover) { .add-to:hover { border-color: #b9c0c9; background: var(--soft); color: var(--ink); } .add-to:hover svg { transform: rotate(90deg); } }
+.drop-x, #places-top button { -webkit-tap-highlight-color: transparent; }
 /* suggestions: a dropdown that floats under its field */
 #suggest {
   position: fixed;
@@ -840,9 +830,9 @@ input.field { -webkit-appearance: none; appearance: none; }
   /* Across the top: the options button at the left edge, the points of interest card at the right; the popover drops
      from the button. The dock stays clear of the zoom buttons above the sheet where the list still gets 220px; on
      short phones it reaches down to the toolbar row instead, over the zoom buttons. */
-  #dock { top: 8px; left: 8px; bottom: max(var(--sheet-h, 46%) + 70px, min(var(--sheet-h, 46%) + 188px, 100% - 228px)); }
-  #opts-btn { margin-right: auto; }
-  #opts-pop { left: 0; right: auto; max-height: calc(100dvh - var(--sheet-h, 46%) - 64px); } /* ends above the sheet, which steps down for it */
+  #dock { top: 8px; left: 8px; bottom: max(var(--sheet-h, 46%) + 70px, min(var(--sheet-h, 46%) + 188px, 100% - 228px)); justify-content: flex-end; }
+  #opts-dock { top: 8px; left: 8px; bottom: auto; }
+  #opts-pop { top: 48px; bottom: auto; max-height: calc(100dvh - var(--sheet-h, 46%) - 64px); animation-name: pop; } /* ends above the sheet, which steps down for it */
   #toast { left: 50%; top: 60px; bottom: auto; }
   /* the card is narrow: the title needs the room, so the icon keeps the pill's spot */
   #places-head { padding-left: 12px; }

@@ -36,10 +36,9 @@
     <button id="zfit" aria-label="Fit both cities" data-tip="Fit both cities"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
   </div>
 
-  <!-- map options, and the points of interest card: it grows out of the plus, which stays put in its corner.
+  <!-- the points of interest card: it grows out of the plus, which stays put in its corner.
        The plus opens the dialog on a new pin; the dialog can turn it into a commute. -->
   <div id="dock" class="hud">
-    <button id="opts-btn" class="fab" aria-label="Map options" data-tip="Map options" aria-expanded="false" aria-controls="opts-pop"><svg viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></button>
     <div id="places" class="empty">
       <div id="places-top">
         <button id="places-head" aria-expanded="false" aria-controls="places-body">
@@ -54,10 +53,6 @@
           <div id="items"></div>
         </div>
       </div>
-    </div>
-    <div id="opts-pop" class="pop" hidden>
-      <h2>Map options</h2>
-      <div id="opts"></div>
     </div>
   </div>
 
@@ -78,6 +73,16 @@
     </header>
     <section id="cities"></section>
   </aside>
+</div>
+
+<!-- map options: bottom left under the panel on wide screens, top left on phones. Outside the stage, so its
+     popover can open over the panel. -->
+<div id="opts-dock" class="hud">
+  <button id="opts-btn" class="fab" aria-label="Map options" data-tip="Map options" aria-expanded="false" aria-controls="opts-pop"><svg viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></button>
+  <div id="opts-pop" class="pop" hidden>
+    <h2>Map options</h2>
+    <div id="opts"></div>
+  </div>
 </div>
 
 <aside id="picker" class="drawer"></aside>

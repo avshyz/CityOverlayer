@@ -26,6 +26,14 @@ const TILES = {
   gray: { label: 'Light grey', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', max: 16, credit: 'Tiles © Esri' },
 };
 const MODE_LABEL = { car: 'Car', bike: 'Bike', foot: 'Walk', line: 'Line' };
+// The commute's travel modes, as icons in the dialog's title row; the label is the tooltip.
+const MODE_ICON = {
+  car: '<svg viewBox="0 0 24 24"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>',
+  bike: '<svg viewBox="0 0 24 24"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg>',
+  foot: '<svg viewBox="0 0 24 24"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/><path d="M16 17h4M4 13h4"/></svg>',
+  // two ends joined by a dotted straight line, as the map draws it
+  line: '<svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M8.5 15.5h.01M12 12h.01M15.5 8.5h.01"/></svg>',
+};
 const MODE_BY = { car: 'by car, no traffic', bike: 'by bike', foot: 'on foot', line: '' };
 const OSRM = { car: 'routed-car', bike: 'routed-bike', foot: 'routed-foot' };
 const TLV_INNER = new Set(['Ramat Gan', 'Givatayim', 'Bnei Brak', 'Holon', 'Bat Yam']);
@@ -1433,11 +1441,11 @@ function swapHtml(box, html) {
   const old = new Map();
   box.querySelectorAll('.seg[data-key]').forEach(seg => {
     const t = seg.querySelector('.thumb');
-    if (t && t.style.opacity !== '0') old.set(seg.dataset.key, [t.style.width, t.style.transform]);
+    if (t && t.style.opacity !== '0') old.set(seg.dataset.key, [t.style.width, t.style.transform, onIndex(seg)]);
   });
   box.innerHTML = html;
   box.querySelectorAll('.seg').forEach(seg => {
-    placeThumb(seg, false);
+    placeThumb(seg, false); // measured with the words already where they end up
     const t = seg.querySelector('.thumb'), was = old.get(seg.dataset.key), now = [t.style.width, t.style.transform];
     if (!was || t.style.opacity === '0' || (was[0] === now[0] && was[1] === now[1])) return;
     t.style.transition = 'none';
@@ -1445,6 +1453,7 @@ function swapHtml(box, html) {
     t.getBoundingClientRect();
     t.style.transition = '';
     [t.style.width, t.style.transform] = now;
+    foldLabels(seg, was[2]);
   });
 }
 
@@ -1815,8 +1824,22 @@ function placeThumb(seg, animate) {
   if (!animate) { thumb.getBoundingClientRect(); thumb.style.transition = ''; }
 }
 function setSeg(seg, match, animate = true) {
+  const was = onIndex(seg);
   seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', match(b)));
   placeThumb(seg, animate);
+  if (animate) foldLabels(seg, was);
+}
+const onIndex = seg => [...seg.querySelectorAll('button')].findIndex(b => b.classList.contains('on'));
+// A labeled control (.seg.labeled) shows the words of the chosen option only. When the choice moves,
+// the new option's words open out and the old one's fold away, on the thumb's own timing, so the
+// buttons and everything after them in the row move with the thumb instead of jumping.
+function foldLabels(seg, was) {
+  seg.querySelectorAll('button').forEach((b, i) => {
+    const l = b.querySelector('.seg-txt'), on = b.classList.contains('on');
+    if (!l || on === (i === was)) return;
+    const open = { width: l.scrollWidth + 'px', marginLeft: '6px', opacity: 1 }, shut = { width: '0px', marginLeft: '0px', opacity: 0 };
+    play(l, on ? [shut, open] : [open, shut], 280, 'cubic-bezier(0.34, 1.3, 0.64, 1)'); // as .seg .thumb in style.css
+  });
 }
 window.addEventListener('resize', () => $$('.seg').forEach(seg => placeThumb(seg, false)));
 
@@ -2014,7 +2037,7 @@ const citySeg = x => `<div class="seg" data-key="city" data-k="city" role="group
 function placeField(x, kind, value, hint, mark, key, drop) {
   return `<div class="end${drop ? ' drop' : ''}" data-k="${key}" data-xf>${mark}
       <input type="search" class="field ${mark ? '' : 'bare'}" data-place="${kind}" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest" placeholder="${hint}" aria-label="${hint}" value="${esc(value)}" title="${esc(value)}" ${NOFILL}>
-      ${drop ? `<button class="icon-btn" data-act="to-pin" aria-label="Remove the destination" data-tip="Remove the destination: back to a pin">${ICON.x}</button>` : ''}
+      ${drop ? `<button class="icon-btn drop-x" data-act="to-pin" aria-label="Remove the destination" data-tip="Remove the destination: back to a pin">${ICON.x}</button>` : ''}
       <button class="icon-btn" data-act="pick" data-place="${kind}" aria-label="Pick on the map" data-tip="Pick on the map">${ICON.pin}</button></div>`;
 }
 // Done needs a place: the pin's spot, or both ends of a commute. Words typed but never picked don't count.
@@ -2028,23 +2051,30 @@ function renderModal() {
   if (!x) return;
   const pin = !!x.icon, role = roleOf(x.city);
   // The badge, in the city's colour, sits beside the title it stands for.
-  const nameRow = (hint, label, icon) => `<div class="name-row"><span class="badge">${icon}</span>
-       <input type="search" class="field" data-field="name" placeholder="${hint}" aria-label="${label}" value="${esc(x.name || '')}" ${NOFILL}></div>`;
-  // A pin and a commute share a layout: the commute's mode takes the icons' place, its start takes the
-  // pin's place, and its destination fills the empty slot under it ("Add a destination").
+  // A commute's row ends with its mode: icon, title, then how you travel.
+  const nameRow = (hint, label, icon, end = '') => `<div class="name-row"><span class="badge">${icon}</span>
+       <input type="search" class="field" data-field="name" placeholder="${hint}" aria-label="${label}" value="${esc(x.name || '')}" ${NOFILL}>${end}</div>`;
+  // What the dialog holds, as a slider: a commute, or a pin. Choosing the other reshapes it (turnInto).
+  const kindSeg = `<div class="seg labeled" data-key="kind" data-k="kind" role="group" aria-label="Commute or pin">${[['commute', 'Commute', ICON.route], ['pin', 'Pin', ICON.pin]].map(([k, l, svg]) => {
+    const on = (k === 'pin') === pin;
+    return `<button data-act="kind" data-kind="${k}" class="${on ? 'on' : ''}" aria-label="${l}"${on ? '' : ` data-tip="${l}"`}>${svg}<span class="seg-txt">${l}</span></button>`;
+  }).join('')}</div>`;
+  const modeSeg = `<div class="seg icons" data-key="mode" data-k="mode" role="group" aria-label="How you travel">${Object.entries(MODE_LABEL).map(([k, l]) => `<button data-act="mode" data-mode="${k}" class="${k === x.mode ? 'on' : ''}" aria-label="${l}" data-tip="${l}">${MODE_ICON[k]}</button>`).join('')}</div>`;
+  // The pin's icons carry no tooltip: what each one stands for is the user's to decide.
+  // A pin and a commute share a layout, row for row, so the dialog keeps its height between them: the
+  // commute's mode joins the title row, its start takes the pin's place, and its destination takes the
+  // slot of the pin's icons, which are the field's size (reshape morphs one into the other).
   const body = pin
     ? `${nameRow('What to call it, e.g. Home', 'Pin title', PIN_ICONS[x.icon] || PIN_ICONS.pin)}
-       <div class="icon-grid" data-k="icons" role="group" aria-label="Icon">${Object.entries(PIN_ICONS).map(([k, svg]) => `<button data-act="icon" data-icon="${k}" class="${k === (x.icon || 'pin') ? 'on' : ''}" aria-label="${k}" data-tip="${k[0].toUpperCase() + k.slice(1)}">${svg}</button>`).join('')}</div>
        ${placeField(x, 'at', x.label || '', 'Where: search for a place', '', 'first')}
-       <button class="add-to" data-act="to-commute" data-k="second" data-xf><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add a destination<small>makes it a commute</small></button>`
-    : `${nameRow('What to call it, e.g. Home to work', 'Commute title', ICON.route)}
-       <div class="ed-row" data-k="mode"><div class="seg" data-key="mode" role="group" aria-label="How you travel">${Object.entries(MODE_LABEL).map(([k, l]) => `<button data-act="mode" data-mode="${k}" class="${k === x.mode ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+       <div class="icon-grid" data-k="second" data-xf role="group" aria-label="Icon">${Object.entries(PIN_ICONS).map(([k, svg]) => `<button data-act="icon" data-icon="${k}" class="${k === (x.icon || 'pin') ? 'on' : ''}" aria-label="${k}">${svg}</button>`).join('')}</div>`
+    : `${nameRow('e.g. Home to work', 'Commute title', ICON.route, modeSeg)}
        ${placeField(x, 'from', x.from ? x.from.label : '', 'From: search for a place', '<span class="mark from"></span>', 'first')}
        ${placeField(x, 'to', x.to ? x.to.label : '', 'To: search for a place', '<span class="mark to"></span>', 'second', true)}
        <div class="summary" data-k="summary">${summary(x)}</div>`;
   const modal = $('#modal'), old = modal.querySelector('.badge'), from = old && getComputedStyle(old).backgroundColor;
   modal.className = role;
-  swapHtml(modal, `<div class="modal-head"><h2 data-k="title" data-xf>${pin ? 'Pin' : 'Commute'}</h2>${citySeg(x)}
+  swapHtml(modal, `<div class="modal-head">${kindSeg}${citySeg(x)}
       <button class="icon-btn" data-act="cancel" aria-label="Cancel" data-tip="Cancel">${ICON.x}</button></div>
     <div class="editor">${body}
       <div class="ed-foot" data-k="foot">${draft.isNew ? '' : '<button class="btn sm quiet" data-act="del">Remove</button>'}
@@ -2095,12 +2125,12 @@ function reshape(box, change) {
   change();
   if (REDUCED || !box.animate || document.hidden) return;
   const b1 = box.getBoundingClientRect(), seen = new Set();
-  const ghost = ({ el, at }) => { // the old part, back where it stood, fading out; it can't be used
+  const ghost = ({ el, at }, delay = 0) => { // the old part, back where it stood, fading out; it can't be used
     el.inert = true;
     for (const n of [el, ...el.querySelectorAll('[data-k], [data-act], [data-place], [data-field]')]) for (const a of ['data-k', 'data-act', 'data-place', 'data-field']) n.removeAttribute(a);
     Object.assign(el.style, { position: 'absolute', left: at[0] + 'px', top: at[1] + 'px', width: at[2] + 'px', margin: 0, pointerEvents: 'none' });
     box.append(el);
-    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease-in', fill: 'forwards' }).onfinish = () => el.remove();
+    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, delay, easing: 'ease-in', fill: 'forwards' }).onfinish = () => el.remove();
   };
   if (Math.abs(b1.height - b0.height) > 1) {
     box.style.overflow = 'hidden'; // no scroll bar while it springs
@@ -2112,16 +2142,43 @@ function reshape(box, change) {
     seen.add(k);
     if (!was) { el.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: 90, easing: SNAP, fill: 'backwards' }); continue; }
     const dx = was.at[0] - x, dy = was.at[1] - y, swap = 'xf' in el.dataset && was.html !== el.outerHTML;
+    // a pin's icons and a commute's To field: the tiles close up into the field, or it parts into them
+    if (swap && was.el.matches('.icon-grid')) {
+      tileBar(was.el, true, { duration: 240, easing: SNAP, fill: 'forwards' });
+      ghost(was, 200);
+      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay: 160, easing: 'ease-out', fill: 'backwards' });
+      continue;
+    }
+    if (swap && el.matches('.icon-grid')) {
+      ghost(was);
+      tileBar(el, false, { duration: SPRING_MS, delay: 90, easing: SPRING, fill: 'backwards' });
+      continue;
+    }
     const frames = [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }];
     if (swap) { ghost(was); frames[0].opacity = 0; frames[1].opacity = 1; }
     if (swap || Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) play(el, frames);
   }
   for (const [k, was] of before) if (!seen.has(k)) ghost(was);
 }
-// "Add a destination" turns the pin in the dialog into a commute that starts where the pin was;
-// removing the destination turns it back. Only the copy in the dialog changes: Done keeps it, and
+// A row of tiles (the pin's icons) to or from one bar the colour of a field, in the same box: the gaps
+// shut, the tiles square off and take the field's colour, and the icons fade. The row's own rounded
+// corners round the bar's ends.
+function tileBar(row, toBar, timing) {
+  const field = getComputedStyle(document.documentElement).getPropertyValue('--soft').trim();
+  const ends = (a, b) => (toBar ? [a, b] : [b, a]);
+  row.style.overflow = 'hidden';
+  const a = row.animate(ends({ gap: getComputedStyle(row).columnGap }, { gap: '0px' }), timing);
+  for (const b of row.querySelectorAll('button')) {
+    const cs = getComputedStyle(b);
+    b.animate(ends({ borderRadius: cs.borderRadius, backgroundColor: cs.backgroundColor }, { borderRadius: '0px', backgroundColor: field }), timing);
+    if (b.firstElementChild) b.firstElementChild.animate(ends({ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.5)' }), timing);
+  }
+  a.onfinish = a.oncancel = () => { row.style.overflow = ''; }; // a hovered tile grows past it
+}
+// Choosing Commute turns the pin in the dialog into a commute that starts where the pin was;
+// choosing Pin, or removing the destination, turns it back. Only the copy in the dialog changes: Done keeps it, and
 // Cancel, Esc or a click outside leave the stored pin or commute as it was.
-function turnInto(kind) {
+function turnInto(kind, viaSlider) {
   const x = cur(), keep = draft.keep;
   if (!x || (kind === 'commute') === !x.icon) return;
   // words typed in a place field but never picked carry over to the field that takes its place
@@ -2158,7 +2215,7 @@ function turnInto(kind) {
     if (next) $(`#modal input[data-place="${next}"]`).focus({ preventScroll: true });
     const t0 = performance.now(), follow = () => { placeSug(); if (performance.now() - t0 < SPRING_MS) requestAnimationFrame(follow); };
     requestAnimationFrame(follow);
-  } else $('#modal [data-act="to-commute"]').focus({ preventScroll: true });
+  } else $(viaSlider ? '#modal [data-act="kind"].on' : '#modal .icon-grid .on').focus({ preventScroll: true }); // the icons stand where the X was
 }
 function cancelEditor() {
   closeSug();
@@ -2215,7 +2272,7 @@ function setSummary(sum, x) {
   };
 }
 
-// Something new starts as a pin, in the city that has nothing yet; the dialog's "Add a destination"
+// Something new starts as a pin, in the city that has nothing yet; the dialog's Commute | Pin slider
 // turns it into a commute.
 function addItem(from) {
   const used = new Set([...state.pins, ...state.commutes].map(x => x.city));
@@ -2291,12 +2348,14 @@ function closeSug() {
 }
 const sugNote = (input, text) => openSug(input, `<p class="msg">${text}</p>`, null);
 // A commute's ends can be any of the saved pins in its city: they come first in the list, matched
-// on their name or address, and show up as soon as the field is focused.
+// on their name or address, and show up as soon as the field is focused. The pin the other end
+// already stands on is left out: a commute doesn't go from a place to itself.
 function pinHits(x, kind, q) {
   if (kind === 'at') return [];
   q = q.toLowerCase();
+  const other = x[kind === 'from' ? 'to' : 'from'];
   return state.pins
-    .filter(p => p.city === x.city && p.lat != null && (!q || (p.name || '').toLowerCase().includes(q) || (p.label || '').toLowerCase().includes(q)))
+    .filter(p => p.city === x.city && p.lat != null && !sameSpot(p, other) && (!q || (p.name || '').toLowerCase().includes(q) || (p.label || '').toLowerCase().includes(q)))
     .map(p => ({ lat: p.lat, lng: p.lng, label: p.name || p.label, pin: p }));
 }
 function showResults(x, kind, input, res) {
@@ -2389,7 +2448,7 @@ function setPick(p) { // p: { place } for the item in the dialog, or null
   update();
 }
 
-// Map options: a popover that drops from the top right, over the card, growing from its button.
+// Map options: a popover growing from its button, up over the panel (on phones down over the card).
 function toggleOpts(show = $('#opts-pop').hidden) {
   const pop = $('#opts-pop'), btn = $('#opts-btn');
   pop.hidden = !show;
@@ -2484,7 +2543,7 @@ $('#modal').addEventListener('click', e => {
     $('#modal .badge').innerHTML = PIN_ICONS[x.icon];
   } else if (act === 'pick') {
     setPick({ place: t.dataset.place });
-  } else if (act === 'to-commute') turnInto('commute');
+  } else if (act === 'kind') turnInto(t.dataset.kind, true);
   else if (act === 'to-pin') turnInto('pin');
 });
 $('#modal').addEventListener('input', e => {
