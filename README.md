@@ -18,6 +18,14 @@ python3 -m http.server 8765
 
 then open http://localhost:8765.
 
+## Libraries
+
+Leaflet and polygon-clipping load from unpkg. On phones the panel is a swipeable sheet made with
+[Silk](https://silkhq.com), a React library: phones alone load React and Silk, from esm.sh, and
+without them the panel is a plain sheet. Silk is used under its free non-commercial license
+(https://silkhq.com/terms), which also rules out keeping a copy of it in this repository; any
+commercial use of the site needs a Silk commercial license.
+
 ## Deploy
 
 Every push to `main` deploys the site through `.github/workflows/pages.yml`. On the way it adds

@@ -841,7 +841,7 @@ input.field { -webkit-appearance: none; appearance: none; }
   /* clear of the zoom buttons above the sheet where the list still gets 220px; on short phones it reaches down to the
      toolbar row instead, over the zoom buttons */
   #dock { top: 8px; bottom: max(var(--sheet-h, 46%) + 70px, min(var(--sheet-h, 46%) + 188px, 100% - 228px)); }
-  #opts-pop { max-height: calc(100dvh - var(--sheet-h, 46%) - 64px); } /* ends above the sheet */
+  #opts-pop { max-height: calc(100dvh - var(--sheet-h, 46%) - 64px); } /* ends above the sheet, which steps down for it */
   #toast { left: 50%; top: 60px; bottom: auto; }
   /* the card is narrow: the title needs the room, so the icon keeps the pill's spot */
   #places-head { padding-left: 12px; }
@@ -849,6 +849,14 @@ input.field { -webkit-appearance: none; appearance: none; }
   #zoomctl { bottom: calc(var(--sheet-h, 46%) + 10px); }
   #credit { display: none; }
   #mapT .leaflet-bottom.leaflet-left { left: 8px; bottom: calc(var(--sheet-h, 46%) + 10px); }
+  /* With Silk loaded (app.js) the sheet swipes between a peek and fully up: the panel rides in its content
+     instead of being pinned to the bottom edge, and the content takes over the sheet's look. */
+  #sheet-layer { position: fixed; z-index: 20; top: 0; left: 0; }
+  .silk #left { position: static; }
+  .silk #panel { max-height: none; overflow: visible; border-radius: 0; background: none; box-shadow: none; }
+  .sheet-content { height: auto; border-radius: 18px 18px 0 0; background: #fff; box-shadow: var(--shadow), 0 0 0 0.5px rgba(16, 24, 40, 0.1); }
+  .sheet-scroll { max-height: 62vh; overflow: hidden auto; }
+  .sheet-handle { position: absolute; z-index: 1; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border: 0; border-radius: 2px; background: var(--line-2); }
 }
 /* phones: one row cannot hold scale, toggles and zoom, so the toggles go left and the scale sits right above them */
 @media (max-width: 560px) {

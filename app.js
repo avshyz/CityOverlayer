@@ -2274,13 +2274,21 @@ function toggleOpts(show = $('#opts-pop').hidden) {
   const pop = $('#opts-pop'), btn = $('#opts-btn');
   pop.hidden = !show;
   btn.setAttribute('aria-expanded', show);
+  // On a phone the sheet steps down out of the popover's way while it is open, then back up.
+  if (show && sheet.root && sheet.detent === 2) { sheet.lowered = true; stepSheet(1); }
+  if (!show && sheet.lowered) { sheet.lowered = false; if (sheet.detent === 1) stepSheet(2); }
   if (!show) return;
   const p = pop.getBoundingClientRect(), b = btn.getBoundingClientRect();
   pop.style.transformOrigin = `${b.left + b.width / 2 - p.left}px ${b.top + b.height / 2 - p.top}px`;
 }
 $('#opts-btn').addEventListener('click', () => toggleOpts());
 // Capture phase: a press anywhere else closes the popover, even when the map swallows the event.
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#opts-pop, #opts-btn')) toggleOpts(false); }, true);
+// A press on the sheet itself leaves the sheet where the person is about to put it.
+document.addEventListener('pointerdown', e => {
+  if (e.target.closest('#opts-pop, #opts-btn')) return;
+  if (e.target.closest('#sheet-layer')) sheet.lowered = false;
+  toggleOpts(false);
+}, true);
 
 // Tooltips for anything carrying data-tip, placed clear of the viewport edges.
 const tooltip = $('#tooltip');
@@ -2792,8 +2800,106 @@ function update() {
   save();
 }
 
-// Small screens: map controls sit just above the bottom sheet, so its height is published to CSS.
-const measureSheet = () => document.documentElement.style.setProperty('--sheet-h', $('#left').offsetHeight + 'px');
+// Small screens: map controls sit just above the bottom sheet, so its height is published to CSS. Once the sheet
+// swipes (below) that is the part of it on screen, which changes on every frame of a swipe.
+const measureSheet = () => document.documentElement.style.setProperty('--sheet-h', Math.max(0, Math.round(sheet.root
+  ? stage.getBoundingClientRect().bottom - $('#left').getBoundingClientRect().top : $('#left').offsetHeight)) + 'px');
+
+// ---------- phones: the panel is a sheet that swipes ----------
+// Silk (silkhq.com) gives it native swipe physics. It rests fully up, or peeking with just the title and the
+// headline ratio so the map gets the screen; it steps down by itself while the map options are open. Silk is a
+// React library, so phones alone load React and Silk, from a CDN (Silk is used under its free non-commercial
+// license, which rules out keeping a copy of it here). Until they arrive, or if they never do, the panel is the
+// plain sheet the stylesheet makes it.
+const PHONE = matchMedia('(max-width: 760px)');
+const SILK = 'https://esm.sh/@silk-hq/components@0.11.0';
+const REACT = 'react@19.2.0', REACT_DOM = 'react-dom@19.2.0';
+const sheet = {
+  root: null, layer: null, home: null, loading: null,
+  detent: 2,              // 1 peeking, 2 fully up (0 would be off screen, which this sheet never is)
+  status: 'idleInside',   // Silk's travel status: a step cannot start while another is under way
+  want: null,             // a step asked for while one was under way
+  lowered: false,         // stepped down for the map options, so it goes back up when they close
+  step: null,             // the component's detent setter
+};
+// The peek shows the panel down to the end of the ratio line, and its padding.
+const peekHeight = () => {
+  const hero = $('#cities .hero');
+  return hero ? Math.floor(hero.getBoundingClientRect().bottom - $('#panel').getBoundingClientRect().top) : 120;
+};
+function stepSheet(d) {
+  sheet.want = d;
+  if (sheet.step && sheet.status !== 'stepping') settleSheet();
+}
+function settleSheet() {
+  if (sheet.want != null && sheet.want !== sheet.detent) { sheet.detent = sheet.want; sheet.step(sheet.want); }
+  sheet.want = null;
+}
+function loadSilk() {
+  return sheet.loading ||= Promise.all([
+    import(`https://esm.sh/${REACT}`),
+    import(`https://esm.sh/${REACT_DOM}/client?deps=${REACT}`),
+    import(`${SILK}?deps=${REACT},${REACT_DOM}`),
+    new Promise((ok, fail) => document.head.prepend(Object.assign(document.createElement('link'), // before style.css, which overrides its defaults
+      { rel: 'stylesheet', href: `${SILK}/dist/main-unlayered.css`, onload: ok, onerror: fail }))),
+  ]).catch(err => { sheet.loading = null; throw err; });
+}
+async function mountSheet() {
+  let mods;
+  try { mods = await loadSilk(); } catch (err) { console.warn('Silk did not load: the panel stays a plain sheet.', err); return; }
+  if (sheet.root || !PHONE.matches) return;
+  const [{ createElement: h, useState, useEffect }, { createRoot }, { Sheet }] = mods;
+  const left = $('#left');
+  sheet.home = { parent: left.parentNode, next: left.nextSibling };
+  function PanelSheet() {
+    const [detent, setDetent] = useState(sheet.detent);
+    const [peek, setPeek] = useState(peekHeight);
+    useEffect(() => {
+      sheet.step = setDetent;
+      const ro = new ResizeObserver(() => setPeek(peekHeight())); // the ratio line changes with the cities, and with the width
+      ro.observe($('#cities'));
+      return () => { ro.disconnect(); sheet.step = null; };
+    }, []);
+    return h(Sheet.Root, {
+      license: 'non-commercial',
+      presented: true, onPresentedChange() {},
+      activeDetent: detent, onActiveDetentChange: d => { sheet.detent = d; setDetent(d); },
+    }, h(Sheet.View, {
+      className: 'sheet-view',
+      detents: `${peek}px`,
+      swipeDismissal: false,  // it is the app's panel, not a dialog: swiping down stops at the peek
+      inertOutside: false,    // and the map stays usable around it
+      enteringAnimationSettings: { skip: true }, // it is on screen already: Silk takes it over where it stands
+      onClickOutside: { dismiss: false, stopOverlayPropagation: false },
+      onEscapeKeyDown: { dismiss: false, stopOverlayPropagation: false },
+      onPresentAutoFocus: { focus: false },
+      onTravel: measureSheet,
+      onTravelEnd: measureSheet,
+      onTravelStatusChange: s => { sheet.status = s; if (s === 'idleInside') settleSheet(); },
+    }, h(Sheet.Content, { className: 'sheet-content' },
+      h(Sheet.BleedingBackground, { className: 'sheet-bleed' }),
+      h(Sheet.SpecialWrapper.Root, null, h(Sheet.SpecialWrapper.Content, null, // Safari swipes a non-modal sheet only through these
+        h(Sheet.Handle, { className: 'sheet-handle', action: { type: 'step', detent: detent === 1 ? 2 : 1 } },
+          detent === 1 ? 'Show the whole panel' : 'Lower the panel'),
+        // the panel itself moves in here, ahead of Silk measuring it (a child's ref is set before its parents' effects run)
+        h('div', { className: 'sheet-scroll', ref: el => { if (el && !el.contains(left)) el.append(left); } }))))));
+  }
+  sheet.layer = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'sheet-layer' }));
+  document.documentElement.classList.add('silk');
+  sheet.root = createRoot(sheet.layer);
+  sheet.root.render(h(PanelSheet));
+}
+function unmountSheet() {
+  if (!sheet.root) return;
+  sheet.home.parent.insertBefore($('#left'), sheet.home.next);
+  sheet.root.unmount();
+  sheet.layer.remove();
+  Object.assign(sheet, { root: null, layer: null, step: null, want: null, lowered: false, status: 'idleInside' });
+  document.documentElement.classList.remove('silk');
+  measureSheet();
+}
+PHONE.addEventListener('change', () => (PHONE.matches ? mountSheet() : unmountSheet()));
+if (PHONE.matches) mountSheet();
 new ResizeObserver(measureSheet).observe($('#left'));
 mapA.setView(city[state.base].center, 11);
 ready = true;
