@@ -1441,11 +1441,11 @@ function swapHtml(box, html) {
   const old = new Map();
   box.querySelectorAll('.seg[data-key]').forEach(seg => {
     const t = seg.querySelector('.thumb');
-    if (t && t.style.opacity !== '0') old.set(seg.dataset.key, [t.style.width, t.style.transform]);
+    if (t && t.style.opacity !== '0') old.set(seg.dataset.key, [t.style.width, t.style.transform, onIndex(seg)]);
   });
   box.innerHTML = html;
   box.querySelectorAll('.seg').forEach(seg => {
-    placeThumb(seg, false);
+    placeThumb(seg, false); // measured with the words already where they end up
     const t = seg.querySelector('.thumb'), was = old.get(seg.dataset.key), now = [t.style.width, t.style.transform];
     if (!was || t.style.opacity === '0' || (was[0] === now[0] && was[1] === now[1])) return;
     t.style.transition = 'none';
@@ -1453,6 +1453,7 @@ function swapHtml(box, html) {
     t.getBoundingClientRect();
     t.style.transition = '';
     [t.style.width, t.style.transform] = now;
+    foldLabels(seg, was[2]);
   });
 }
 
@@ -1745,8 +1746,22 @@ function placeThumb(seg, animate) {
   if (!animate) { thumb.getBoundingClientRect(); thumb.style.transition = ''; }
 }
 function setSeg(seg, match, animate = true) {
+  const was = onIndex(seg);
   seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', match(b)));
   placeThumb(seg, animate);
+  if (animate) foldLabels(seg, was);
+}
+const onIndex = seg => [...seg.querySelectorAll('button')].findIndex(b => b.classList.contains('on'));
+// A labeled control (.seg.labeled) shows the words of the chosen option only. When the choice moves,
+// the new option's words open out and the old one's fold away, on the thumb's own timing, so the
+// buttons and everything after them in the row move with the thumb instead of jumping.
+function foldLabels(seg, was) {
+  seg.querySelectorAll('button').forEach((b, i) => {
+    const l = b.querySelector('.seg-txt'), on = b.classList.contains('on');
+    if (!l || on === (i === was)) return;
+    const open = { width: l.scrollWidth + 'px', marginLeft: '6px', opacity: 1 }, shut = { width: '0px', marginLeft: '0px', opacity: 0 };
+    play(l, on ? [shut, open] : [open, shut], 280, 'cubic-bezier(0.34, 1.3, 0.64, 1)'); // as .seg .thumb in style.css
+  });
 }
 window.addEventListener('resize', () => $$('.seg').forEach(seg => placeThumb(seg, false)));
 
@@ -1961,6 +1976,11 @@ function renderModal() {
   // A commute's row ends with its mode: icon, title, then how you travel.
   const nameRow = (hint, label, icon, end = '') => `<div class="name-row"><span class="badge">${icon}</span>
        <input type="search" class="field" data-field="name" placeholder="${hint}" aria-label="${label}" value="${esc(x.name || '')}" ${NOFILL}>${end}</div>`;
+  // What the dialog holds, as a slider: a commute, or a pin. Choosing the other reshapes it (turnInto).
+  const kindSeg = `<div class="seg labeled" data-key="kind" data-k="kind" role="group" aria-label="Commute or pin">${[['commute', 'Commute', ICON.route], ['pin', 'Pin', ICON.pin]].map(([k, l, svg]) => {
+    const on = (k === 'pin') === pin;
+    return `<button data-act="kind" data-kind="${k}" class="${on ? 'on' : ''}" aria-label="${l}"${on ? '' : ` data-tip="${l}"`}>${svg}<span class="seg-txt">${l}</span></button>`;
+  }).join('')}</div>`;
   const modeSeg = `<div class="seg icons" data-key="mode" data-k="mode" role="group" aria-label="How you travel">${Object.entries(MODE_LABEL).map(([k, l]) => `<button data-act="mode" data-mode="${k}" class="${k === x.mode ? 'on' : ''}" aria-label="${l}" data-tip="${l}">${MODE_ICON[k]}</button>`).join('')}</div>`;
   // A pin and a commute share a layout: the commute's mode joins the title row, its start takes the
   // pin's place under the icons, and its destination fills the empty slot under it ("Add a destination").
@@ -1975,7 +1995,7 @@ function renderModal() {
        <div class="summary" data-k="summary">${summary(x)}</div>`;
   const modal = $('#modal'), old = modal.querySelector('.badge'), from = old && getComputedStyle(old).backgroundColor;
   modal.className = role;
-  swapHtml(modal, `<div class="modal-head"><h2 data-k="title" data-xf>${pin ? 'Pin' : 'Commute'}</h2>${citySeg(x)}
+  swapHtml(modal, `<div class="modal-head">${kindSeg}${citySeg(x)}
       <button class="icon-btn" data-act="cancel" aria-label="Cancel" data-tip="Cancel">${ICON.x}</button></div>
     <div class="editor">${body}
       <div class="ed-foot" data-k="foot">${draft.isNew ? '' : '<button class="btn sm quiet" data-act="del">Remove</button>'}
@@ -2415,7 +2435,8 @@ $('#modal').addEventListener('click', e => {
     $('#modal .badge').innerHTML = PIN_ICONS[x.icon];
   } else if (act === 'pick') {
     setPick({ place: t.dataset.place });
-  } else if (act === 'to-commute') turnInto('commute');
+  } else if (act === 'kind') turnInto(t.dataset.kind);
+  else if (act === 'to-commute') turnInto('commute');
   else if (act === 'to-pin') turnInto('pin');
 });
 $('#modal').addEventListener('input', e => {
