@@ -70,7 +70,6 @@ const CITIES = {
       { id: 'mitte', label: 'Mitte district only', test: u => u.group === 'Mitte' },
     ],
     listGroup: u => u.group,
-    partText: u => (u.part === 'in' ? 'inside ring' : u.part === 'out' ? 'outside ring' : ''),
   },
   vienna: {
     name: 'Vienna', center: [48.2085, 16.3731],
@@ -133,7 +132,6 @@ const CITIES = {
       { id: 'west', label: 'Western City', test: u => u.inRing },
       { id: 'oldcity', label: 'The Old City', test: u => u.tier === 'old' },
     ],
-    partText: u => (u.part === 'in' ? 'west of the Green Line' : u.part === 'out' ? 'east of the Green Line' : ''),
   },
 };
 
@@ -276,6 +274,19 @@ function splitByRing(units, ring, parents) {
   return out;
 }
 
+// What the area picker offers: a unit cut by the ring is still one place, whose halves are picked together.
+function picksOf(units, parents) {
+  const out = [], seen = new Set();
+  for (const u of units) {
+    const p = u.parent && parents[u.parent];
+    if (!p) { out.push({ ...u, ids: [u.id] }); continue; }
+    if (seen.has(u.parent)) continue;
+    seen.add(u.parent);
+    out.push({ id: u.parent, name: u.name, group: u.group, num: u.num, tier: u.tier, geom: p.geom, bbox: bboxOf(p.geom), area: geomArea(p.geom), ids: p.kids });
+  }
+  return out;
+}
+
 // Coastal cities: municipal boundaries run out to sea, so cut the water off.
 function clipSea(units, sea) {
   const boxes = sea.map(p => bboxOf([p]));
@@ -304,9 +315,11 @@ for (const [id, meta] of Object.entries(CITIES)) {
     [Infinity, Infinity, -Infinity, -Infinity]);
   // presets ordered from the tightest definition of the city to the widest
   const sized = meta.presets.map(p => ({ ...p, area: units.filter(p.test).reduce((sum, u) => sum + u.area, 0) })).sort((a, b) => a.area - b.area);
+  const picks = picksOf(units, parents);
   city[id] = {
-    id, unitText: u => u.name, partText: () => '', ...meta, presets: sized,
+    id, unitText: u => u.name, ...meta, presets: sized,
     units, parents, bbox, byId: new Map(units.map(u => [u.id, u])),
+    picks, pickById: new Map(picks.map(p => [p.id, p])),
     // built-up land as coarse shapes (tools/fetch_built.py); they reach a little past the city's edge
     builtGeom: (raw.built || []).map(poly => ({ poly, bbox: bboxOf([poly]) })),
   };
@@ -957,8 +970,13 @@ function drawRole(role, recolor) {
   shapeWas[role] = { city: c.id, key, selKey, merged: v.merged, shape };
   clearTimeout(settle[role]);
 
-  if (editing) {
-    for (const u of c.units) if (!v.sel.has(u.id)) P(u.geom, { color: '#b9bfc8', weight: 1, opacity: 1, fillColor: '#fff', fillOpacity: 0.85 }, lay.fill);
+  if (editing) { // an unpicked place is veiled whole, with no ring line across it
+    const veil = g => P(g, { color: '#b9bfc8', weight: 1, opacity: 1, fillColor: '#fff', fillOpacity: 0.85 }, lay.fill);
+    for (const p of c.picks) {
+      const off = p.ids.filter(id => !v.sel.has(id));
+      if (off.length === p.ids.length) veil(p.geom);
+      else for (const id of off) veil(c.byId.get(id).geom);
+    }
   }
   if (v.merged.length) {
     const fill = fillOf(role, dim);
@@ -1324,9 +1342,14 @@ $('#stat-seg').addEventListener('click', e => {
 });
 
 function setCustom(cid, ids) { state.sel[cid] = { preset: 'custom', ids: [...ids] }; }
-function toggleUnit(role, id, on) {
+// How much of a pickable place is chosen: none, some (one half of a split one, as a preset leaves it) or all.
+const pickedOf = (v, p) => p.ids.filter(id => v.sel.has(id)).length;
+const pickedAll = (v, p) => pickedOf(v, p) === p.ids.length;
+// A place is added or removed whole: both halves of one cut by the ring go together.
+function togglePick(role, p, on) {
   const v = V[role], ids = new Set(v.sel);
-  if (on === undefined ? !ids.has(id) : on) ids.add(id); else ids.delete(id);
+  if (on === undefined) on = !pickedAll(v, p);
+  for (const id of p.ids) if (on) ids.add(id); else ids.delete(id);
   setCustom(v.c.id, ids);
   update();
 }
@@ -1370,20 +1393,17 @@ function renderPicker() {
   if (pickerKey !== key) {
     pickerKey = key;
     const groups = new Map();
-    for (const u of c.units) {
-      const g = c.listGroup ? c.listGroup(u) : '';
+    for (const p of c.picks) {
+      const g = c.listGroup ? c.listGroup(p) : '';
       if (!groups.has(g)) groups.set(g, []);
-      groups.get(g).push(u);
+      groups.get(g).push(p);
     }
-    const row = u => {
-      const part = c.partText(u);
-      return `<label class="unit" data-name="${esc(c.unitText(u).toLowerCase())}"><input type="checkbox" data-act="unit" data-id="${u.id}"><span>${esc(c.unitText(u))}</span>${part ? `<em>${part}</em>` : ''}<small>${fmtKm2(u.area)}</small></label>`;
-    };
+    const row = p => `<label class="unit" data-name="${esc(c.unitText(p).toLowerCase())}"><input type="checkbox" data-act="unit" data-id="${p.id}"><span>${esc(c.unitText(p))}</span><small>${fmtKm2(p.area)}</small></label>`;
     let list = '';
     for (const [g, us] of groups) {
-      const n = us.filter(u => v.sel.has(u.id)).length; // partly chosen groups start open
+      const full = us.filter(p => pickedAll(v, p)).length, some = us.some(p => pickedOf(v, p) > 0); // partly chosen groups start open
       list += g
-        ? `<details class="grp" ${n > 0 && n < us.length ? 'open' : ''}><summary><input type="checkbox" data-act="grp" aria-label="All of ${esc(g)}"><span>${esc(g)}</span><i></i></summary>${us.map(row).join('')}</details>`
+        ? `<details class="grp" ${some && full < us.length ? 'open' : ''}><summary><input type="checkbox" data-act="grp" aria-label="All of ${esc(g)}"><span>${esc(g)}</span><i></i></summary>${us.map(row).join('')}</details>`
         : us.map(row).join('');
     }
     $('#picker').className = 'drawer open ' + edit;
@@ -1400,11 +1420,15 @@ function renderPicker() {
       <div class="picker-foot"><span></span><button class="btn primary" data-act="done">Done</button></div>`;
   }
   const box = $('#picker');
-  box.querySelectorAll('input[data-act="unit"]').forEach(i => { i.checked = v.sel.has(i.dataset.id); });
+  box.querySelectorAll('input[data-act="unit"]').forEach(i => {
+    const p = c.pickById.get(i.dataset.id), n = pickedOf(v, p);
+    i.checked = n === p.ids.length;
+    i.indeterminate = n > 0 && !i.checked;
+  });
   box.querySelectorAll('details.grp').forEach(d => {
     const boxes = [...d.querySelectorAll('input[data-act="unit"]')], n = boxes.filter(i => i.checked).length, g = d.querySelector('input[data-act="grp"]');
     g.checked = n === boxes.length;
-    g.indeterminate = n > 0 && n < boxes.length;
+    g.indeterminate = !g.checked && boxes.some(i => i.checked || i.indeterminate);
     d.querySelector('summary i').textContent = `${n}/${boxes.length}`;
   });
   box.querySelector('.picker-foot span').innerHTML = `<b>${v.eff.length} ${v.eff.length === 1 ? 'area' : 'areas'}</b> · ${fmtKm2(v.area)}`;
@@ -1427,10 +1451,13 @@ function closePicker(keep) {
 }
 $('#picker').addEventListener('change', e => {
   const t = e.target;
-  if (t.dataset.act === 'unit') toggleUnit(edit, t.dataset.id, t.checked);
+  const c = V[edit].c;
+  if (t.dataset.act === 'unit') togglePick(edit, c.pickById.get(t.dataset.id), t.checked);
   if (t.dataset.act === 'grp') {
     const ids = new Set(V[edit].sel);
-    t.closest('details').querySelectorAll('input[data-act="unit"]').forEach(i => { if (t.checked) ids.add(i.dataset.id); else ids.delete(i.dataset.id); });
+    t.closest('details').querySelectorAll('input[data-act="unit"]').forEach(i => {
+      for (const id of c.pickById.get(i.dataset.id).ids) if (t.checked) ids.add(id); else ids.delete(id);
+    });
     setCustom(V[edit].c.id, ids);
     update();
   }
@@ -1975,9 +2002,9 @@ function overHit(pt) {
   // the overlay's pins and commute ends pick it up too, even where they lie outside its areas
   return spotsOf('over').some(q => mapA.latLngToContainerPoint(bToA([q.lat, q.lng])).distanceTo(pt) <= 15);
 }
-function unitAt(role, pt) {
+function pickAt(role, pt) {
   const p = lngLat(role, pt);
-  return V[role].c.units.find(u => inBox(p, u.bbox) && inGeom(p, u.geom));
+  return V[role].c.picks.find(u => inBox(p, u.bbox) && inGeom(p, u.geom));
 }
 function setHover(role, u) {
   const id = u ? u.id : null;
@@ -2003,8 +2030,8 @@ function mapClick(pt) {
       save();
     });
   } else if (edit) {
-    const u = unitAt(edit, pt);
-    if (u) toggleUnit(edit, u.id);
+    const u = pickAt(edit, pt);
+    if (u) togglePick(edit, u);
   }
 }
 mapA.on('click', e => mapClick(e.containerPoint));
@@ -2174,12 +2201,11 @@ stage.addEventListener('pointermove', e => {
   if (e.target.closest('.hud')) { stage.classList.remove('can-grab'); tip.hidden = true; return; }
   const pt = ptOf(e);
   stage.classList.toggle('can-grab', !state.lock && !spaceDown && !pick && !edit && overHit(pt));
-  const u = edit && !pick ? unitAt(edit, pt) : null;
+  const u = edit && !pick ? pickAt(edit, pt) : null;
   if (edit) setHover(edit, u);
   tip.hidden = !u;
   if (u) {
-    const c = V[edit].c, part = c.partText(u);
-    tip.textContent = `${c.unitText(u)}${part ? ', ' + part : ''}: click to ${V[edit].sel.has(u.id) ? 'remove' : 'add'}`;
+    tip.textContent = `${V[edit].c.unitText(u)}: click to ${pickedAll(V[edit], u) ? 'remove' : 'add'}`;
     tip.style.left = pt.x + 14 + 'px';
     tip.style.top = pt.y + 14 + 'px';
   }

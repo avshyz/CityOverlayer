@@ -631,7 +631,6 @@ input.field { -webkit-appearance: none; appearance: none; }
 #picker.over .units input:indeterminate { border-color: var(--b); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ea580c' stroke-width='3.6' stroke-linecap='round'%3E%3Cpath d='M6 12h12'/%3E%3C/svg%3E"); }
 .unit, .grp summary { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 0 8px; border-radius: 7px; font-size: 13.5px; cursor: pointer; }
 .unit:hover, .grp summary:hover { background: var(--soft); }
-.unit em { color: var(--ink-3); font-size: 12px; font-style: normal; white-space: nowrap; }
 .unit small { margin-left: auto; color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .grp summary { list-style: none; font-weight: 650; }
 .grp + .grp { margin-top: 3px; padding-top: 3px; border-top: 1px solid var(--line); }
