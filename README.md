@@ -18,6 +18,12 @@ python3 -m http.server 8765
 
 then open http://localhost:8765.
 
+## Deploy
+
+Every push to `main` deploys the site through `.github/workflows/pages.yml`. On the way it adds
+`?v=<file hash>` to each local `.js` and `.css` that `index.html` loads, so a browser that still
+holds the old files never pairs a new page with an old script.
+
 ## Data
 
 - Boundaries: Geoportal Berlin (ALKIS Ortsteile, Umweltzone), Stadt Wien (data.wien.gv.at),
