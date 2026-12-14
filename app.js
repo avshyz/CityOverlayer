@@ -2327,6 +2327,27 @@ $('#places').addEventListener('click', e => {
   if (t.dataset.id) openEditor(itemById(t.dataset.id), false, t.closest('.item-row'));
 });
 $('#scrim').addEventListener('click', cancelEditor);
+// Phones: with the keyboard up the screen shows only part of the page, and a swipe would slide the page
+// under it, dialog and all. So the dialog's layer follows the part that shows, and while the dialog is
+// open a swipe only scrolls what can scroll inside it (the dialog itself, or the suggestions).
+const vv = window.visualViewport;
+function fitModal() {
+  const st = $('#modal-layer').style, on = vv && Math.abs(vv.scale - 1) < 0.01; // a pinched page is left alone
+  st.setProperty('--vv-top', on ? `${vv.offsetTop}px` : '0px');
+  st.setProperty('--vv-h', on ? `${vv.height}px` : '100%');
+}
+if (vv) { vv.addEventListener('resize', fitModal); vv.addEventListener('scroll', fitModal); fitModal(); }
+let swipeScrolls = true; // whether the touch began on something with room to scroll
+document.addEventListener('touchstart', e => {
+  swipeScrolls = false;
+  for (let el = e.target; el && el.nodeType === 1 && el !== document.documentElement; el = el.parentElement) {
+    if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) { swipeScrolls = true; break; }
+  }
+}, { capture: true, passive: true });
+document.addEventListener('touchmove', e => {
+  if ($('#modal-layer').hidden || swipeScrolls || e.touches.length > 1) return;
+  if (e.cancelable) e.preventDefault();
+}, { passive: false });
 $('#modal').addEventListener('click', e => {
   const t = e.target.closest('button'), x = cur(), act = t && t.dataset.act;
   if (!x || !act) return;
