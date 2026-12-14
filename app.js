@@ -26,6 +26,14 @@ const TILES = {
   gray: { label: 'Light grey', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', max: 16, credit: 'Tiles © Esri' },
 };
 const MODE_LABEL = { car: 'Car', bike: 'Bike', foot: 'Walk', line: 'Line' };
+// The commute's travel modes, as icons in the dialog's title row; the label is the tooltip.
+const MODE_ICON = {
+  car: '<svg viewBox="0 0 24 24"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>',
+  bike: '<svg viewBox="0 0 24 24"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg>',
+  foot: '<svg viewBox="0 0 24 24"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/><path d="M16 17h4M4 13h4"/></svg>',
+  // two ends joined by a dotted straight line, as the map draws it
+  line: '<svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M8.5 15.5h.01M12 12h.01M15.5 8.5h.01"/></svg>',
+};
 const MODE_BY = { car: 'by car, no traffic', bike: 'by bike', foot: 'on foot', line: '' };
 const OSRM = { car: 'routed-car', bike: 'routed-bike', foot: 'routed-foot' };
 const TLV_INNER = new Set(['Ramat Gan', 'Givatayim', 'Bnei Brak', 'Holon', 'Bat Yam']);
@@ -34,6 +42,8 @@ const HAIFA_TIER = { haifa: 'Haifa', krayot: 'The Krayot', ring: 'Nesher and Tir
 const ICON = {
   swap: '<svg viewBox="0 0 24 24"><path d="m21 16-4 4-4-4M17 20V4M3 8l4-4 4 4M7 4v16"/></svg>',
   pin: '<svg viewBox="0 0 24 24"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>',
+  eye: '<svg viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>',
+  eyeOff: '<svg viewBox="0 0 24 24"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>',
   x: '<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>',
   edit: '<svg viewBox="0 0 24 24"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>',
@@ -49,6 +59,7 @@ const ICON = {
   route: '<svg viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>',
   // a circle with its radius drawn out from the middle: distance rings around a pin
   rings: '<svg viewBox="0 0 24 24"><path d="M20.34 17.52a10 10 0 1 0-2.82 2.82"/><circle cx="19" cy="19" r="2"/><path d="m13.41 13.41 4.18 4.18"/><circle cx="12" cy="12" r="2"/></svg>',
+  info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>',
 };
 const PIN_ICONS = {
   pin: ICON.pin,
@@ -66,6 +77,7 @@ const PIN_ICONS = {
 const CITIES = {
   berlin: {
     name: 'Berlin', code: 'BER', country: 'Germany', center: [52.5219, 13.4132],
+    popNote: 'Residents on 31 Dec 2025 (Berlin-Brandenburg statistics office)',
     presets: [
       { id: 'all', label: 'All of Berlin', test: () => true },
       { id: 'ring', label: 'Inside the S-Bahn ring', test: u => u.inRing },
@@ -75,6 +87,7 @@ const CITIES = {
   },
   vienna: {
     name: 'Vienna', code: 'VIE', country: 'Austria', center: [48.2085, 16.3731],
+    popNote: 'Residents on 1 Jan 2026 (Statistik Austria)',
     presets: [
       { id: 'all', label: 'All of Vienna', test: () => true },
       { id: 'inner', label: 'Inner districts (1–9)', test: u => u.num <= 9 },
@@ -84,6 +97,7 @@ const CITIES = {
   },
   telaviv: {
     name: 'Tel Aviv', code: 'TLV', country: 'Israel', center: [32.0779, 34.7741],
+    popNote: 'Residents in the 2022 census (Israel CBS)',
     presets: [
       { id: 'proper', label: 'Tel Aviv–Yafo proper', test: u => u.tier === 'tlv' },
       { id: 'inner', label: 'Tel Aviv + inner ring', test: u => u.tier === 'tlv' || TLV_INNER.has(u.name) },
@@ -94,6 +108,7 @@ const CITIES = {
   },
   haifa: {
     name: 'Haifa', code: 'HFA', country: 'Israel', center: [32.8184, 34.9988],
+    popNote: 'Residents in the 2022 census (Israel CBS)',
     presets: [
       { id: 'proper', label: 'Haifa proper', test: u => u.tier === 'haifa' },
       { id: 'krayot', label: 'Haifa + the Krayot', test: u => u.tier !== 'ring' },
@@ -103,26 +118,40 @@ const CITIES = {
   },
   ashdod: {
     name: 'Ashdod', code: 'ASH', country: 'Israel', center: [31.7925, 34.6455],
+    popNote: 'Residents in the 2022 census (Israel CBS)',
     presets: [{ id: 'all', label: 'All of Ashdod', test: () => true }],
   },
   weimar: {
     name: 'Weimar', code: 'WEI', country: 'Germany', center: [50.9795, 11.3297],
-    presets: [{ id: 'all', label: 'All of Weimar', test: () => true }],
+    popNote: 'Residents on 31 Dec 2025 (Destatis); the old town\'s share of them from the 2022 census',
+    presets: [
+      { id: 'all', label: 'All of Weimar', test: () => true },
+      // the ring is the old town inside the line of the medieval town wall (tools/fetch_altstadt.py)
+      { id: 'altstadt', label: 'Altstadt only', test: u => u.inRing },
+    ],
   },
   greifswald: {
     name: 'Greifswald', code: 'HGW', country: 'Germany', center: [54.0960, 13.3780],
-    presets: [{ id: 'all', label: 'All of Greifswald', test: () => true }],
+    popNote: 'Residents on 31 Dec 2025 (Destatis); the old town\'s share of them from the 2022 census',
+    presets: [
+      { id: 'all', label: 'All of Greifswald', test: () => true },
+      // the ring is the Stadtteil Innenstadt: the old town inside the ramparts, with the zoo and the station west of it
+      { id: 'altstadt', label: 'Altstadt only', test: u => u.inRing },
+    ],
   },
   rehovot: {
     name: 'Rehovot', code: 'REH', country: 'Israel', center: [31.8946, 34.8093],
+    popNote: 'Residents in the 2022 census (Israel CBS)',
     presets: [{ id: 'all', label: 'All of Rehovot', test: () => true }],
   },
   eshhar: {
     name: 'Eshhar', code: 'ESR', country: 'Israel', center: [32.8851, 35.3002],
+    popNote: 'Residents in the 2022 census (Israel CBS)',
     presets: [{ id: 'all', label: 'All of Eshhar', test: () => true }],
   },
   vancouver: {
     name: 'Vancouver', code: 'YVR', country: 'Canada', center: [49.2827, -123.1207],
+    popNote: 'Residents in the 2021 census (Statistics Canada)',
     presets: [
       { id: 'proper', label: 'City of Vancouver', test: u => u.tier === 'city' },
       { id: 'downtown', label: 'Downtown & West End', test: u => u.name === 'Downtown' || u.name === 'West End' },
@@ -132,10 +161,12 @@ const CITIES = {
   },
   whistler: {
     name: 'Whistler', code: 'YWS', country: 'Canada', center: [50.1163, -122.9574],
+    popNote: 'Residents in the 2021 census (Statistics Canada)',
     presets: [{ id: 'all', label: 'All of Whistler', test: () => true }],
   },
   jerusalem: {
     name: 'Jerusalem', code: 'JLM', country: 'Israel', center: [31.7820, 35.2196],
+    popNote: 'Residents in the 2022 census (Israel CBS)',
     presets: [
       { id: 'all', label: 'All of Jerusalem', test: () => true },
       // the ring is the western city: the Israeli side of the 1949 armistice line (no-man's land and Mount Scopus not in it)
@@ -146,10 +177,25 @@ const CITIES = {
   tehran: {
     // centred on Imam Khomeini (Toopkhaneh) Square, by the bazaar in the old city
     name: 'Tehran', code: 'THR', country: 'Iran', center: [35.6857, 51.4216],
+    popNote: 'Residents in the 2016 census (Statistical Centre of Iran)',
     presets: [
       { id: 'all', label: 'All of Tehran', test: () => true },
+      // markaz-e shahr: the bazaar and old city up to Enghelab Street, which is these districts' northern edge
+      { id: 'core', label: 'Central Tehran (Districts 11, 12)', test: u => u.num === 11 || u.num === 12 },
       { id: 'd12', label: 'District 12 only (old city, bazaar)', test: u => u.num === 12 },
     ],
+  },
+  leipzig: {
+    // centred on the Markt, the square in front of the Old Town Hall
+    name: 'Leipzig', code: 'LEJ', country: 'Germany', center: [51.3406, 12.3747],
+    popNote: 'Residents on 31 Dec 2025 (Leipzig statistics office)',
+    presets: [
+      { id: 'all', label: 'All of Leipzig', test: () => true },
+      { id: 'mitte', label: 'Mitte district only', test: u => u.group === 'Mitte' },
+      // the old town is the Ortsteil Zentrum: what lies inside the Promenadenring, the ring road where the town walls stood
+      { id: 'altstadt', label: 'Altstadt only', test: u => u.name === 'Zentrum' },
+    ],
+    listGroup: u => u.group,
   },
 };
 
@@ -266,8 +312,10 @@ function dissolve(key, geoms) {
   return out;
 }
 
-// Berlin only: cut each Ortsteil along the S-Bahn ring so "inside the ring" is exact.
+// Cut each unit along the city's ring so "inside the ring" is exact: Berlin's Ortsteile along the S-Bahn ring,
+// Jerusalem's neighbourhoods along the 1949 line, and Weimar and Greifswald, each one unit, around their old town.
 function splitByRing(units, ring, parents) {
+  const inside = geomArea(ring); // km² the ring encloses
   const tidy = g => round6(g.filter(p => {
     const a = ringArea(p[0]);
     if (a < 0.03) return false;
@@ -281,13 +329,16 @@ function splitByRing(units, ring, parents) {
       inn = tidy(pc.intersection(u.geom, ring));
       outer = tidy(pc.difference(u.geom, ring));
     } catch (e) { console.warn('ring split failed for', u.name, e); }
-    const ai = geomArea(inn), ao = geomArea(outer), min = Math.max(0.03, 0.015 * geomArea(u.geom));
+    // a part too small to count is a sliver where the ring grazes the unit; an old town is small beside its town, but all of it
+    const ai = geomArea(inn), ao = geomArea(outer), min = Math.max(0.03, 0.015 * Math.min(geomArea(u.geom), inside));
     if (ai < min) { out.push({ ...u, inRing: false }); continue; }
     if (ao < min) { out.push({ ...u, inRing: true }); continue; }
     const builtIn = Math.min(u.built, u.builtIn || 0);
-    parents[u.id] = { geom: u.geom, kids: [u.id + 'i', u.id + 'o'], built: u.built };
-    out.push({ ...u, id: u.id + 'i', parent: u.id, part: 'in', inRing: true, geom: inn, built: builtIn });
-    out.push({ ...u, id: u.id + 'o', parent: u.id, part: 'out', inRing: false, geom: outer, built: u.built - builtIn });
+    // residents inside the ring come with the data; without them, they are taken to live where the built land is
+    const popIn = u.popIn != null ? Math.min(u.pop, u.popIn) : u.pop * (u.built ? builtIn / u.built : ai / (ai + ao));
+    parents[u.id] = { geom: u.geom, kids: [u.id + 'i', u.id + 'o'], built: u.built, pop: u.pop };
+    out.push({ ...u, id: u.id + 'i', parent: u.id, part: 'in', inRing: true, geom: inn, built: builtIn, pop: popIn });
+    out.push({ ...u, id: u.id + 'o', parent: u.id, part: 'out', inRing: false, geom: outer, built: u.built - builtIn, pop: u.pop - popIn });
   }
   return out;
 }
@@ -300,7 +351,7 @@ function picksOf(units, parents) {
     if (!p) { out.push({ ...u, ids: [u.id] }); continue; }
     if (seen.has(u.parent)) continue;
     seen.add(u.parent);
-    out.push({ id: u.parent, name: u.name, group: u.group, num: u.num, tier: u.tier, geom: p.geom, bbox: bboxOf(p.geom), area: geomArea(p.geom), ids: p.kids });
+    out.push({ id: u.parent, name: u.name, group: u.group, num: u.num, tier: u.tier, geom: p.geom, bbox: bboxOf(p.geom), area: geomArea(p.geom), pop: p.pop, ids: p.kids });
   }
   return out;
 }
@@ -324,7 +375,8 @@ const city = {};
 for (const [id, meta] of Object.entries(CITIES)) {
   const raw = window.CITY_DATA[id];
   // built: km² of built-up land (OSM land use minus mapped open space), from tools/fetch_built.py
-  let units = raw.units.map(u => ({ id: u.id, name: u.name, group: u.group, num: u.num, tier: u.tier, geom: u.g, built: u.b || 0, builtIn: u.bi }));
+  // pop: residents, from the city's statistics office or census (tools/fetch_population.py)
+  let units = raw.units.map(u => ({ id: u.id, name: u.name, group: u.group, num: u.num, tier: u.tier, geom: u.g, built: u.b || 0, builtIn: u.bi, pop: u.p || 0, popIn: u.pi }));
   const parents = {};
   if (raw.ring) units = splitByRing(units, raw.ring, parents);
   if (raw.sea) clipSea(units, raw.sea);
@@ -346,28 +398,30 @@ for (const [id, meta] of Object.entries(CITIES)) {
 // ---------- state ----------
 const saved = loadState();
 const state = Object.assign({
-  base: 'berlin', over: 'telaviv', detail: 'outline', street: true,
-  sel: {}, fill: 0.3, style: 'osm', rings: false, ringPin: null, lock: false,
-  anchor: null, rot: 0, commutes: [], pins: [], hinted: false, snap: true, snapSound: true, noSnap: [], stat: 'area', cam: null,
+  base: 'berlin', over: 'telaviv', detail: 'outline', street: true, pois: true,
+  sel: {}, fill: 0.3, style: 'osm', ringPin: null, lock: false,
+  anchor: null, rot: 0, commutes: [], pins: [], hinted: false, snap: true, noSnap: [], stat: 'area', cam: null,
 }, saved);
 if (!Number.isFinite(state.rot)) state.rot = 0;
 if (saved.view) { // settings saved by the first version of this page
   state.detail = saved.view === 'districts' || (saved.view === 'map' && saved.mapDistricts) ? 'districts' : 'outline';
   state.street = saved.view === 'map';
 }
-for (const k of ['view', 'level', 'opacity', 'clip', 'mapDistricts']) delete state[k];
+for (const k of ['view', 'level', 'opacity', 'clip', 'mapDistricts', 'rings', 'snapSound']) delete state[k]; // options that are gone
 if (!city[state.base]) state.base = 'berlin';
 if (!city[state.over] || state.over === state.base) state.over = state.base === 'telaviv' ? 'berlin' : 'telaviv';
 if (!TILES[state.style]) state.style = 'osm';
 state.commutes = (state.commutes || []).filter(c => city[c.city]);
 state.pins = (state.pins || []).filter(p => city[p.city]);
 if (!Array.isArray(state.noSnap)) state.noSnap = [];
+const STATS = ['area', 'built', 'pop'];
+if (!STATS.includes(state.stat)) state.stat = 'area';
 
 // ---------- shareable links ----------
 // The address carries what makes a comparison: both cities, how much of each counts, and the
 // statistic compared. Opening such a link shows that comparison; everything else (commutes, pins,
 // view options) stays with each browser. For example:
-//   ?base=berlin&base_extent=ring&overlay=telaviv&overlay_extent=inner&stat=built
+//   ?base=berlin&base_extent=ring&overlay=telaviv&overlay_extent=inner&stat=built   (or stat=pop)
 // A custom pick lists its areas: base_extent=custom&base_areas=b0101.b0102i
 const LINK_ROLES = [['base', 'base'], ['over', 'overlay']];
 {
@@ -385,7 +439,7 @@ const LINK_ROLES = [['base', 'base'], ['over', 'overlay']];
       if (ext === 'custom') state.sel[cid] = { preset: 'custom', ids: (link.get(key + '_areas') || '').split(/[.,]/).filter(id => city[cid].byId.has(id)) };
       else if (ext && city[cid].presets.some(x => x.id === ext)) state.sel[cid] = { preset: ext };
     }
-    state.stat = link.get('stat') === 'built' ? 'built' : 'area'; // a link without stat compares area
+    state.stat = STATS.includes(link.get('stat')) ? link.get('stat') : 'area'; // a link without stat compares area
   }
 }
 function writeLink(s) {
@@ -397,7 +451,7 @@ function writeLink(s) {
     p.set(key + '_extent', ext);
     if (ext === 'custom') p.set(key + '_areas', (sel.ids || []).join('.'));
   }
-  if (s.stat === 'built') p.set('stat', 'built');
+  if (s.stat !== 'area') p.set('stat', s.stat);
   const q = '?' + p.toString();
   if (location.search !== q) try { history.replaceState(history.state, '', location.pathname + q + location.hash); } catch (e) { /* sandboxed frame */ }
 }
@@ -408,7 +462,7 @@ let edit = null;      // role whose areas are being picked
 let pickerWas = null; // what the picker started from: { cid, sel, cam }
 let pick = null;   // { id, place } commute end or pin being placed on the map
 let ready = false;
-const V = {};      // per role: { c, sel, eff, merged, area, bbox }
+const V = {};      // per role: { c, sel, eff, merged, area, built, pop, bbox }
 const labelItems = { base: [], over: [] };
 let chipItems = [];
 const hover = { role: null, id: null, layer: null };
@@ -438,9 +492,11 @@ function resetAnchor() {
 const defaultPreset = cid => CITIES[cid].presets[0].id;
 // A town that is one area has nothing to pick from or widen to: it gets no extent slider.
 const pickable = cid => city[cid].units.length > 1;
+// A town that is one area with its old town cut out of it has the slider, but still no areas to pick from.
+const hasAreas = cid => city[cid].picks.length > 1;
 function selState(cid) {
   const s = state.sel[cid];
-  return s && ((s.preset === 'custom' && pickable(cid)) || city[cid].presets.some(p => p.id === s.preset)) ? s : { preset: defaultPreset(cid) };
+  return s && ((s.preset === 'custom' && hasAreas(cid)) || city[cid].presets.some(p => p.id === s.preset)) ? s : { preset: defaultPreset(cid) };
 }
 function selectionOf(cid) {
   const c = city[cid], s = selState(cid);
@@ -456,20 +512,25 @@ function effective(c, sel) {
     if (!sel.has(u.id)) continue;
     const p = u.parent && c.parents[u.parent];
     if (p && p.kids.every(k => sel.has(k))) {
-      if (!done.has(u.parent)) { done.add(u.parent); out.push({ key: u.parent, group: u.group, geom: p.geom, built: p.built }); }
+      if (!done.has(u.parent)) { done.add(u.parent); out.push({ key: u.parent, group: u.group, geom: p.geom, built: p.built, pop: p.pop }); }
       continue;
     }
-    out.push({ key: u.id, group: u.group, geom: u.geom, built: u.built });
+    out.push({ key: u.id, group: u.group, geom: u.geom, built: u.built, pop: u.pop });
   }
   return out;
+}
+// All of a city as one shape. It is kept under the same key as a selection of every area, so it is merged once.
+function wholeOf(c) {
+  const eff = effective(c, new Set(c.units.map(u => u.id)));
+  return dissolve(c.id + '|' + eff.map(e => e.key).join(','), eff.map(e => e.geom));
 }
 function compute(role) {
   const c = city[state[role]], sel = selectionOf(c.id), eff = effective(c, sel);
   const merged = dissolve(c.id + '|' + eff.map(e => e.key).join(','), eff.map(e => e.geom));
-  const area = geomArea(merged), built = Math.min(area, eff.reduce((s, e) => s + e.built, 0));
-  V[role] = { c, sel, eff, merged, area, built, bbox: merged.length ? bboxOf(merged) : c.bbox };
+  const area = geomArea(merged), built = Math.min(area, eff.reduce((s, e) => s + e.built, 0)), pop = eff.reduce((s, e) => s + e.pop, 0);
+  V[role] = { c, sel, eff, merged, area, built, pop, bbox: merged.length ? bboxOf(merged) : c.bbox };
 }
-// Districts as drawn and named: Bezirke for Berlin, the units themselves elsewhere.
+// Districts as drawn and named: Bezirke for Berlin, Stadtbezirke for Leipzig, the units themselves elsewhere.
 function groupsOf(v) {
   const m = new Map();
   for (const e of v.eff) { if (!m.has(e.group)) m.set(e.group, []); m.get(e.group).push(e); }
@@ -497,12 +558,12 @@ function mkLayers(map, names) {
   });
   return o;
 }
-const LA = mkLayers(mapA, ['fill']);
-const LB = mkLayers(mapB, ['fill', 'lines', 'commute']);
+const LA = mkLayers(mapA, ['fill', 'pick']);
+const LB = mkLayers(mapB, ['fill', 'pick', 'lines', 'commute']);
 const LT = mkLayers(mapT, ['lines', 'commute']);
 const LAY = {
-  base: { fill: LA.fill, lines: LT.lines, commute: LT.commute, labels: L.layerGroup().addTo(mapT), map: mapT },
-  over: { fill: LB.fill, lines: LB.lines, commute: LB.commute, labels: L.layerGroup().addTo(mapB), map: mapB },
+  base: { fill: LA.fill, pick: LA.pick, lines: LT.lines, commute: LT.commute, labels: L.layerGroup().addTo(mapT), map: mapT },
+  over: { fill: LB.fill, pick: LB.pick, lines: LB.lines, commute: LB.commute, labels: L.layerGroup().addTo(mapB), map: mapB },
 };
 // Route chips and A/B pins of both cities live on the top map so nothing covers them;
 // the overlay's are converted into base coordinates and follow it when it is dragged.
@@ -619,25 +680,49 @@ function grow(el, h0) { // spring a container from its old height to its new one
   if (h0 && h1 && Math.abs(h1 - h0) > 1) play(el, [{ height: h0 + 'px' }, { height: h1 + 'px' }]);
 }
 
-// A number counts from its last value to the new one. key identifies the number across re-renders.
-const lastNum = new Map();
-const shownNum = new Map(); // the value on screen right now, so an interrupted count carries on from it
-function tweenNum(el, key, to, fmt) {
-  const from = shownNum.has(key) ? shownNum.get(key) : lastNum.get(key);
-  lastNum.set(key, to);
-  shownNum.delete(key);
-  if (from == null || fmt(from) === fmt(to) || REDUCED || document.hidden) return;
-  const t0 = performance.now();
-  el.textContent = fmt(from);
-  shownNum.set(key, from);
-  const step = now => {
-    if (!el.isConnected) return; // a newer render replaced it and took over from shownNum
-    const t = Math.min(1, (now - t0) / 280), k = 1 - Math.pow(1 - t, 4), v = from + (to - from) * k;
-    el.textContent = fmt(v);
-    if (t < 1) { shownNum.set(key, v); requestAnimationFrame(step); } else shownNum.delete(key);
-  };
-  requestAnimationFrame(step);
+// Figures (a city's size, the ratio) change the way NumberFlow (number-flow.barvian.me) and SwiftUI's
+// numericText transition change them: each digit that changes rolls to its new value, up when the figure
+// grows and down when it shrinks; digits and symbols that come or go (a K or an M, a decimal point, the
+// unit) fade; and the figure's width eases. NumberFlow can animate only a change it has seen, in an
+// element that showed the old value, so each figure keeps one element for good, and every re-render of
+// the panel or a map label moves it into the new markup. Until NumberFlow arrives from the CDN, or if it
+// never does, figures are plain text.
+const FIG_FMT = {
+  area: v => (v < 10 ? { minimumFractionDigits: 1, maximumFractionDigits: 1 } : { maximumFractionDigits: 0 }), // 1.4, 52, 891
+  pop: v => (v >= 1e4 ? { notation: 'compact', maximumSignificantDigits: 3 } : { maximumFractionDigits: 0 }), // 932, 65.6K, 228K, 3.91M
+};
+FIG_FMT.ratio = FIG_FMT.area;
+const intl = new Map();
+function fmtFig(kind, v) {
+  const o = FIG_FMT[kind](v), k = kind + JSON.stringify(o);
+  if (!intl.has(k)) intl.set(k, new Intl.NumberFormat('en', o));
+  return intl.get(k).format(v);
 }
+// A figure's markup, plain text until mountFigures brings it to life. key names it across re-renders;
+// unit follows the number (unitHtml is how the plain text shows it).
+const figure = (key, kind, v, unit = '', unitHtml = esc(unit)) =>
+  `<number-flow data-fig="${key}" data-kind="${kind}" data-v="${v}" data-unit="${esc(unit)}">${fmtFig(kind, v)}${unitHtml}</number-flow>`;
+const figs = new Map(); // key: the figure's element
+let flowReady = false;
+function mountFigures(root) {
+  if (!flowReady) return;
+  root.querySelectorAll('number-flow[data-fig]').forEach(ph => {
+    const { fig: key, kind, unit } = ph.dataset, v = +ph.dataset.v;
+    let el = figs.get(key);
+    if (el !== ph) {
+      if (el) { el.className = ph.className; Object.assign(el.dataset, ph.dataset); ph.replaceWith(el); } // it rolls on from what it shows
+      else { figs.set(key, el = ph); el.textContent = ''; el.locales = 'en'; } // its first value shows as is
+    }
+    const sig = `${kind}|${v}|${unit}`;
+    if (el.sig === sig) return;
+    el.sig = sig;
+    el.format = FIG_FMT[kind](v);
+    el.numberSuffix = unit;
+    el.update(v);
+  });
+}
+import('https://esm.sh/number-flow@0.6.2').then(() => { flowReady = true; mountFigures(document); },
+  err => console.warn('NumberFlow did not load: figures change without rolling.', err));
 // Text that changed: the old text fades out where it stood, then the new text fades in.
 const lastText = new Map();
 function swapText(el, key, text = el.textContent) {
@@ -874,29 +959,15 @@ mapA.on('moveend', () => {
   glideTo(mapA.containerPointToLatLng(mapA.getSize().divideBy(2).subtract(need)), mapA.getZoom(), 380);
 });
 
-// Overlay: slide it to a new placement (target is an { a, b } anchor pair) and refit the view as it goes.
-let drift = 0;
-function glideOverlay(target, ms = 560) {
-  cancelAnimationFrame(drift);
-  const now = bToA(target.b), from = CRS.project(now), to = CRS.project(L.latLng(target.a)), keep = state.anchor;
-  state.anchor = target;
-  const view = targetView(bothBounds()); // where the camera should end up
-  state.anchor = keep;
-  const place = ll => { state.anchor = { a: { lat: ll.lat, lng: ll.lng }, b: target.b }; syncSlaves(); followOverlay(); drawRings(); };
-  const finish = () => { place(L.latLng(target.a)); relabel(); markJoined(true); renderPlaces(); save(); };
-  if (REDUCED || document.hidden) { finish(); mapA.setView(view[0], view[1], { animate: false }); return; }
-  glideTo(view[0], view[1], ms);
-  const t0 = performance.now();
-  const step = t => {
-    const u = Math.min(1, (t - t0) / ms), k = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
-    if (u < 1) { place(CRS.unproject(L.point(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k))); drift = requestAnimationFrame(step); } else finish();
-  };
-  drift = requestAnimationFrame(step);
-}
-
 // ---------- drawing ----------
 const toLL = g => g.map(poly => poly.map(r => r.map(p => [p[1], p[0]])));
-const fmtKm2 = a => (a < 10 ? a.toFixed(1) : Math.round(a).toLocaleString('en')) + ' km²';
+const fmtNum = v => fmtFig('area', v);
+const fmtKm2 = a => fmtNum(a) + ' km²';
+// Residents, short enough for a label: 932, 65.6K, 228K, 3.91M
+const fmtPop = n => fmtFig('pop', n);
+// A city's size in the statistic being compared, as a figure (built-up land is shown against its total area elsewhere).
+const sizeFig = (key, v, unitHtml) => (state.stat === 'pop' ? figure(key, 'pop', v.pop, ' people', unitHtml && unitHtml(' people'))
+  : figure(key, 'area', v[state.stat], state.stat === 'built' ? ' km² built' : ' km²', unitHtml && unitHtml(state.stat === 'built' ? ' km² built' : ' km²')));
 const labelPts = new Map();
 function labelPt(key, geom) {
   if (!labelPts.has(key)) labelPts.set(key, visualCenter(geom));
@@ -914,6 +985,7 @@ function addLabel(role, group, html, cls, pts, opts, store) {
     interactive: false, keyboard: false,
     icon: L.divIcon({ className: `lbl ${role} ${cls}`, html: `<span>${html}</span>`, iconSize: [0, 0] }),
   }).addTo(group);
+  if (m.getElement()) mountFigures(m.getElement());
   store.push({ m, alts: pts.map(p => L.latLng(p[1], p[0])), map: LAY[role].map, pri: 0, rank: 0, ...opts });
 }
 
@@ -974,6 +1046,7 @@ function hue(layer, from, to) {
 // Over the street map the overlay's fill must be see-through. On the plain canvas a flat tint of the
 // same strength keeps it one colour whether or not the base city is underneath. The base city is
 // white land on the grey canvas; on the street map it has no fill, and the map outside it is faded.
+const OUTSIDE = { stroke: false, fillColor: '#eef1f4', fillOpacity: 0.55 }; // the street map's veil
 function fillOf(role, dim) {
   if (role === 'over') return state.street ? { fillColor: COLORS.over, fillOpacity: state.fill * 0.6 * (dim ? 0.35 : 1) } : { fillColor: tint(COLORS.over, state.fill), fillOpacity: dim ? 0.35 : 1 };
   return state.street ? null : { fillColor: '#fff', fillOpacity: dim ? 0.5 : 0.94 };
@@ -1002,31 +1075,23 @@ function drawRole(role, recolor) {
   shapeWas[role] = { city: c.id, key, selKey, merged: v.merged, shape };
   clearTimeout(settle[role]);
 
-  if (editing) { // an unpicked place is veiled whole, with no ring line across it
-    const veil = g => P(g, { color: '#b9bfc8', weight: 1, opacity: 1, fillColor: '#fff', fillOpacity: 0.85 }, lay.fill);
-    for (const p of c.picks) {
-      const off = p.ids.filter(id => !v.sel.has(id));
-      if (off.length === p.ids.length) veil(p.geom);
-      else for (const id of off) veil(c.byId.get(id).geom);
-    }
-  }
-  if (v.merged.length) {
-    const fill = fillOf(role, dim);
+  const fill = fillOf(role, dim);
+  if (v.merged.length || (editing && !fill)) {
     const parts = !morph ? null : reshaped ? shapeDiff(`${c.id}|${morph.key}>${key}`, morph.shape, shape) : builtParts(v, !!builtGeom);
     const filling = parts && !reshaped; // the boundary stays and only the open land comes or goes
     if (!fill) {
-      // street map under the base city: everything outside the shape is veiled
-      const veil = { stroke: false, fillColor: '#eef1f4', fillOpacity: 0.55 };
+      // street map under the base city: everything outside the shape is veiled. While its areas are
+      // being picked that is everything outside the city: the places left out have veils of their own.
       const [x0, y0, x1, y1] = v.bbox;
       const world = [[y0 - 6, x0 - 9], [y0 - 6, x1 + 9], [y1 + 6, x1 + 9], [y1 + 6, x0 - 9]];
-      const holes = builtGeom && !filling ? builtGeom.flat() : v.merged.map(poly => poly[0]); // even-odd: parks inside built land are veiled again
-      L.polygon([world, ...holes.map(r => r.map(p => [p[1], p[0]]))], { interactive: false, renderer: lay.fill.r, ...veil }).addTo(lay.fill.g);
+      const holes = builtGeom && !filling ? builtGeom.flat() : (editing ? wholeOf(c) : v.merged).map(poly => poly[0]); // even-odd: parks inside built land are veiled again
+      L.polygon([world, ...holes.map(r => r.map(p => [p[1], p[0]]))], { interactive: false, renderer: lay.fill.r, ...OUTSIDE }).addTo(lay.fill.g);
       if (builtGeom) { // a light wash marks the built-up land that is being counted
         const wash = P(builtGeom, { stroke: false, fillColor: col, fillOpacity: dim ? 0.04 : 0.1 }, lay.fill);
         if (morph) fade(wash, 0, 1);
       }
-      if (filling && parts.lost.length) fade(P(parts.lost, veil, lay.fill), 0, 1);
-      if (filling && parts.gained.length) fade(P(parts.gained, veil, lay.fill), 1, 0);
+      if (filling && parts.lost.length) fade(P(parts.lost, OUTSIDE, lay.fill), 0, 1);
+      if (filling && parts.gained.length) fade(P(parts.gained, OUTSIDE, lay.fill), 1, 0);
     } else {
       // on the plain canvas the whole extent stays faintly visible under the built-up shapes
       if ((builtGeom || filling) && !state.street) P(v.merged, { stroke: false, ...(role === 'over' ? { fillColor: COLORS.over, fillOpacity: state.fill * 0.22 } : { fillColor: '#fff', fillOpacity: 0.42 }) }, lay.fill);
@@ -1067,7 +1132,7 @@ function drawRole(role, recolor) {
       addLabel(role, lay.labels, hyph(g.name), '', [labelPt(g.key, g.geom)], { pri: g.area * (role === 'over' ? 2 : 1), rank: 1, km: Math.sqrt(g.area), fade: role === 'base' }, labelItems[role]);
     }
   } else if (role === 'over' || !state.street) { // the street map already names the base city
-    addLabel(role, lay.labels, `${esc(c.name)}<small>${fmtKm2(statOf(v))}${state.stat === 'built' ? ' built' : ''}</small>`, 'city', cityLabelPts(v), { rank: role === 'over' ? 4 : 3, avoidOver: role === 'base' }, labelItems[role]);
+    addLabel(role, lay.labels, `${esc(c.name)}<small>${sizeFig('label-' + c.id, v)}</small>`, 'city', cityLabelPts(v), { rank: role === 'over' ? 4 : 3, avoidOver: role === 'base' }, labelItems[role]);
   }
 }
 
@@ -1123,25 +1188,17 @@ function updateTiles() {
   $('#credit').textContent = state.street ? t.credit : 'Boundaries © OpenStreetMap contributors, Geoportal Berlin, Stadt Wien';
 }
 
-// Rings that fit the current zoom, labelled straight up from the centre so the labels never pile up:
-// around the overlay's centre (a map option) and around the one pin picked in the list.
+// Rings around the one pin picked in the list: those that fit the current zoom, labelled straight up
+// from the centre so the labels never pile up.
 const ringPin = () => {
-  const p = state.ringPin && pinById(state.ringPin);
+  const p = state.pois && state.ringPin && pinById(state.ringPin);
   return p && p.lat != null && roleOf(p.city) ? p : null;
 };
 function drawRings() {
   ringsG.clearLayers();
-  if (!ready) return;
-  const p = ringPin(), role = p && roleOf(p.city);
-  // a pin snapped to the other city sits on the overlay's centre: its own rings stand for both
-  const onAnchor = p && sameSpot(p, role === 'base' ? state.anchor.a : state.anchor.b);
-  if (state.rings && !onAnchor) {
-    const a = state.anchor.a;
-    ringLabel([a.lat, a.lng], 'cross', '+');
-    ringsAround(a, 1, { color: '#4a5360', opacity: 0.4 }, 'ring');
-  }
+  const p = ready && ringPin();
   if (!p) return;
-  if (role === 'base') ringsAround(p, 1, { color: ROUTE.base, opacity: 0.6 }, 'ring base');
+  if (roleOf(p.city) === 'base') ringsAround(p, 1, { color: ROUTE.base, opacity: 0.6 }, 'ring base');
   else {
     // The overlay is drawn true to scale, so its kilometre is drawn here at the length it has on screen
     // there: the base map's metres at this latitude differ from the overlay's at the pin's.
@@ -1187,12 +1244,13 @@ function followOverlay() { // while the overlay is dragged
 
 // Joining places: pins and commute ends are the spots a person knows in each city. Dragging the
 // overlay so one of its spots comes near one of the base city's snaps the two together, and the
-// overlay is then anchored at that pair (so the distance rings centre on it too).
+// overlay is then anchored at that pair.
 const JOIN_PX = { fine: 16, coarse: 26 }; // reach on screen, per kind of pointer
 const JOIN_HOLD = 1.6; // a joined pair lets go only this many times further out, so it does not flicker
 const FREE_KEY = /Mac|iP(hone|ad|od)/.test(navigator.platform) ? 'Option' : 'Alt';
 function spotsOf(role) {
   const cid = state[role], out = [];
+  if (!state.pois) return out; // hidden with the card's eye: nothing to snap to or to grab
   for (const p of state.pins) if (p.city === cid && p.lat != null) out.push(p);
   for (const c of state.commutes) if (c.city === cid) for (const end of ['from', 'to']) if (c[end]) out.push(c[end]);
   return out;
@@ -1276,6 +1334,7 @@ const spotName = (role, s) => {
   const p = state.pins.find(x => x.city === state[role] && sameSpot(x, s));
   return p ? pinTitle(p) : first((s.label || '').trim() || 'that spot');
 };
+let drift = 0; // the slide's animation frame
 function keepApart() {
   const j = joined();
   if (!j) return;
@@ -1318,11 +1377,9 @@ function burst(ll, same) {
 }
 // And a pop to go with it, made on the spot with Web Audio: a quick rising tone over a short click
 // (a little higher for two of the same icon). Letting go makes a softer, falling one. Browsers let a
-// page make sound only once it has been pressed or typed in, which a drag is. The map options can
-// turn it off.
+// page make sound only once it has been pressed or typed in, which a drag is.
 let audio = null;
 function wakeAudio() {
-  if (!state.snapSound) return null;
   try {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
     if (audio.state === 'suspended') audio.resume();
@@ -1361,7 +1418,9 @@ function drawPlaces() {
   chipsG.clearLayers();
   for (const role of ['base', 'over']) LAY[role].commute.g.clearLayers();
   const top = (role, html, cls, pt, opts) => addLabel(role, chipsG, html, cls, [pt], { map: mapT, conv: role === 'over', ...opts }, chipItems);
-  for (const c of state.commutes) {
+  // the card's eye hides them all on the map; the card still lists them
+  const commutes = state.pois ? state.commutes : [], pins = state.pois ? state.pins : [];
+  for (const c of commutes) {
     const role = roleOf(c.city);
     if (!role) continue;
     const lay = LAY[role], o = { renderer: lay.commute.r, interactive: false };
@@ -1379,7 +1438,7 @@ function drawPlaces() {
       top(role, `<b>${esc(commuteTitle(c))}</b><br>${esc(routeText(c))}`, 'chip', [m[1], m[0]], { rank: 9, must: true, offs: CHIP_OFFS });
     }
   }
-  for (const p of state.pins) {
+  for (const p of pins) {
     const role = roleOf(p.city);
     if (!role || p.lat == null) continue;
     top(role, PIN_ICONS[p.icon] || PIN_ICONS.pin, 'pinm', [p.lng, p.lat], { rank: 10, fixed: true, spot: p });
@@ -1389,6 +1448,86 @@ function drawPlaces() {
   relabel();
 }
 
+// ---------- picking areas on the map ----------
+// While a city's areas are being picked, each chosen place carries a wash of the city's colour and each
+// other one a white veil, with no ring line across it. They lie in a pane of their own, over the fills
+// and under the lines, and the redraws leave them alone. So a place cross-fades as it is picked or
+// dropped, and all of them fade in as the picker opens and out as it closes, by Done or by Back.
+const PICKING = { wash: 0.16, in: 200, out: 280 };
+const VEIL = { color: '#b9bfc8', weight: 1, opacity: 1, fillColor: '#fff', fillOpacity: 0.85 };
+// key → { layer, role, cid, part, at: the opacity it is going to, until: when it gets there, anim,
+//         leaving: the timer that removes it once it has faded out }
+const fading = new Map();
+let fadingFor = null; // the role they were last laid out for
+function addFading(key, role, geom, style, opacity) {
+  dropFading(key);
+  const lay = LAY[role].pick, layer = L.polygon(toLL(geom), { interactive: false, renderer: lay.r, ...style }).addTo(lay.g);
+  layer.getElement().style.opacity = opacity;
+  fading.set(key, { layer, role, cid: state[role], part: null, at: opacity, until: 0, anim: null, leaving: null });
+  return fading.get(key);
+}
+// A whole city's places can change at once, so the style on screen is only read for one caught mid-fade.
+function fadeTo(f, to, ms) {
+  const el = f.layer.getElement(), now = performance.now();
+  const from = now < f.until ? +getComputedStyle(el).opacity : f.at;
+  if (f.anim) f.anim.cancel();
+  el.style.opacity = f.at = to;
+  f.until = now + ms;
+  f.anim = REDUCED || !el.animate ? null : el.animate([{ opacity: from }, { opacity: to }], { duration: ms, easing: 'ease-out' });
+}
+function dropFading(key) {
+  const f = fading.get(key);
+  if (!f) return;
+  clearTimeout(f.leaving);
+  f.layer.remove();
+  fading.delete(key);
+}
+function fadeAway(key) {
+  const f = fading.get(key);
+  if (f.leaving) return;
+  if (REDUCED) { dropFading(key); return; }
+  fadeTo(f, 0, PICKING.out);
+  f.leaving = setTimeout(() => dropFading(key), PICKING.out);
+}
+// What a redraw swaps at once is kept for a moment as a copy that fades out, under the wash or veil coming in.
+function fadeCopy(key, role, geom, style) {
+  addFading(key, role, geom, style, 1).layer.bringToBack();
+  fadeAway(key);
+}
+function syncPicking() {
+  const opening = !!edit && fadingFor !== edit, want = new Map(), fill = edit ? fillOf(edit, false) : null;
+  fadingFor = edit;
+  if (edit) {
+    const v = V[edit], c = v.c;
+    for (const p of c.picks) {
+      // a place cut by the ring is one shape while both of its halves are picked, or neither is
+      const n = pickedOf(v, p), halves = n % p.ids.length > 0;
+      const parts = halves ? p.ids.map(id => ({ id, ids: [id], geom: c.byId.get(id).geom, on: v.sel.has(id) })) : [{ id: p.id, ids: p.ids, geom: p.geom, on: n > 0 }];
+      for (const part of parts) want.set(`${edit}|${c.id}|${part.on ? 'wash' : 'veil'}|${part.id}`, part);
+    }
+  }
+  for (const [key, f] of [...fading]) {
+    if (state[f.role] !== f.cid) { dropFading(key); continue; } // its city is no longer there
+    if (want.has(key) || f.leaving) continue;
+    // a place dropped while picking loses its fill in the redraw (closing the picker, the shape morphs by itself)
+    if (fill && f.role === edit && f.part.on && !f.part.ids.some(id => V[edit].sel.has(id))) fadeCopy(key + '|was', edit, f.part.geom, { stroke: false, ...fill });
+    fadeAway(key);
+  }
+  for (const [key, part] of want) {
+    let f = fading.get(key);
+    if (f && !f.leaving) continue;
+    if (f) { clearTimeout(f.leaving); f.leaving = null; } // wanted again while fading out: back from where it is
+    else {
+      f = addFading(key, edit, part.geom, part.on ? { stroke: false, fillColor: COLORS[edit], fillOpacity: PICKING.wash } : VEIL, 0);
+      f.part = part;
+      // on the street map, a place left out was under the veil around the base city until the picker opened
+      if (opening && !part.on && !fill) fadeCopy(key + '|was', edit, part.geom, OUTSIDE);
+    }
+    if (part.on) dropFading(key + '|was'); // its fill is back
+    fadeTo(f, 1, PICKING.in);
+  }
+}
+
 const drawnAs = { base: null, over: null }; // which city was last drawn in each role
 function draw() {
   stage.className = (state.street ? 'street' : 'plain') + (edit ? ' editing' : '') + (pick ? ' picking' : '');
@@ -1396,6 +1535,7 @@ function draw() {
   const swappedNow = !!drawnAs.base && state.base !== state.over && drawnAs.base === state.over && drawnAs.over === state.base;
   drawRole('base', swappedNow);
   drawRole('over', swappedNow);
+  syncPicking();
   Object.assign(drawnAs, { base: state.base, over: state.over });
   updateTiles();
   drawRings();
@@ -1409,11 +1549,11 @@ function swapHtml(box, html) {
   const old = new Map();
   box.querySelectorAll('.seg[data-key]').forEach(seg => {
     const t = seg.querySelector('.thumb');
-    if (t && t.style.opacity !== '0') old.set(seg.dataset.key, [t.style.width, t.style.transform]);
+    if (t && t.style.opacity !== '0') old.set(seg.dataset.key, [t.style.width, t.style.transform, onIndex(seg)]);
   });
   box.innerHTML = html;
   box.querySelectorAll('.seg').forEach(seg => {
-    placeThumb(seg, false);
+    placeThumb(seg, false); // measured with the words already where they end up
     const t = seg.querySelector('.thumb'), was = old.get(seg.dataset.key), now = [t.style.width, t.style.transform];
     if (!was || t.style.opacity === '0' || (was[0] === now[0] && was[1] === now[1])) return;
     t.style.transition = 'none';
@@ -1421,21 +1561,126 @@ function swapHtml(box, html) {
     t.getBoundingClientRect();
     t.style.transition = '';
     [t.style.width, t.style.transform] = now;
+    foldLabels(seg, was[2]);
   });
 }
 
-// The statistic being compared: total area, or built-up land.
-const statOf = v => (state.stat === 'built' ? v.built : v.area);
-const fmtNum = v => (v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString('en'));
-const fmtRatio = r => (r < 10 ? r.toFixed(1) : String(Math.round(r)));
-// The size glyph has one square per city, both the same element scaled from the bottom-left corner.
-// The larger city's is full size and faint; the smaller city's is scaled to true relative area and
-// solid. They animate independently: one grows and fades while the other shrinks and firms up.
+// The statistic being compared: total area, built-up land, or residents.
+const statOf = v => v[state.stat];
+// ---------- the size glyph ----------
+// The picture beside the equation, to true scale, always in the same 42px square so nothing beside it
+// moves. Area and built-up land are two squares, the smaller city's solid in the corner of the larger's
+// faint one; population is two people side by side, base on the left as in the cards, as large as fits.
+// There is one figure per role, so its colour never changes: when the larger city changes (a swap
+// included) the two cross, one growing and fading while the other shrinks and fills in.
+// The glyph element outlives the panel's re-renders, so each change eases on from what is on screen.
 const GLYPH_RGB = { base: '37, 99, 235', over: '234, 88, 12' };
-const glyphSquare = (role, big, side) => (big
-  ? { transform: 'translate(0px, 0px) scale(1)', backgroundColor: `rgba(${GLYPH_RGB[role]}, 0.14)`, zIndex: 0 }
-  : { transform: `translate(6px, -6px) scale(${(side / 42).toFixed(3)})`, backgroundColor: `rgba(${GLYPH_RGB[role]}, 1)`, zIndex: 1 });
-const cssText = o => Object.entries(o).map(([k, v]) => `${k.replace(/[A-Z]/g, m => '-' + m.toLowerCase())}:${v}`).join(';');
+const G = { size: 42, min: 4 / 42, gap: 4, personW: 32, personX: 5, personH: 41, even: 1.3 };
+// A head waits until the shoulders have formed (headDelay) or stood up (headEnter), then pops on with a quick overshoot.
+const GDUR = { move: 520, paint: 320, morph: 380, head: 360, headDelay: 260, headOut: 180, enter: 560, enterLag: 90, headEnter: 180, exit: 200 };
+const POP = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
+const corners = (top, bottom) => ({ borderTopLeftRadius: top, borderTopRightRadius: top, borderBottomRightRadius: bottom, borderBottomLeftRadius: bottom });
+const SHAPE = { // each inside its figure's 42px box; a person is a head over rounded shoulders
+  square: { body: { left: '0px', top: '0px', width: '42px', height: '42px', ...corners('8px 8px', '8px 8px') }, head: { scale: '0' },
+            enter: 'translate(21px, 0px) scale(0.4) translate(-21px, 0px)', exit: 'translate(21px, 0px) scale(0.6) translate(-21px, 0px)' },
+  person: { body: { left: '5px', top: '20px', width: '32px', height: '22px', ...corners('16px 15px', '7px 7px') }, head: { scale: '1' },
+            enter: 'scale(1, 0)', exit: 'scale(1, 0.01)' }, // people stand up from the ground and sink back into it
+};
+const NO_HEAD = SHAPE.square.head; // heads grow and shrink with `scale`, a number: a transform to scale(0) would jump, not grow
+const px = n => +n.toFixed(2) + 'px';
+function glyphLayout(stat, bigRole, r) {
+  const s = Math.max(G.min, Math.sqrt(1 / r)), smallRole = bigRole === 'base' ? 'over' : 'base', figs = {};
+  if (stat !== 'pop') {
+    if (r < G.even) { // about the same size: the squares meet, and stripes in both colours cover them
+      figs[bigRole] = { t: 'translate(0px, 0px) scale(1)', solid: false, z: 1 };
+      figs[smallRole] = { t: 'translate(0px, 0px) scale(1)', solid: true, z: 2 };
+      return { shape: 'square', bigRole, figs, even: true };
+    }
+    const inset = Math.min(5, 21 * (1 - s));
+    figs[bigRole] = { t: 'translate(0px, 0px) scale(1)', solid: false, z: 1 };
+    figs[smallRole] = { t: `translate(${px(inset)}, ${px(-inset)}) scale(${+s.toFixed(4)})`, solid: true, z: 2 };
+    return { shape: 'square', bigRole, figs };
+  }
+  // the larger person as big as fits beside the smaller one; the pair centred in the square
+  const big = Math.min(1, (G.size - G.gap) / (G.personW * (1 + s))), k = { [bigRole]: big, [smallRole]: big * s };
+  const lift = (G.size - G.personH * big) / 2;
+  let x = (G.size - G.personW * (k.base + k.over) - G.gap) / 2;
+  for (const role of ['base', 'over']) {
+    figs[role] = { t: `translate(${px(x - G.personX * k[role])}, ${px(-lift)}) scale(${+k[role].toFixed(4)})`, solid: true, z: 1 };
+    x += G.personW * k[role] + G.gap;
+  }
+  return { shape: 'person', bigRole, figs };
+}
+// Ease an element's style to `to` from wherever it is on screen now, mid-animation too.
+function tween(el, to, ms, easing = SNAP, delay = 0) {
+  const cs = getComputedStyle(el), from = {};
+  for (const k in to) from[k] = cs[k];
+  if (el.getAnimations) el.getAnimations().forEach(a => a.cancel());
+  Object.assign(el.style, to);
+  if (ms && !REDUCED && el.animate) el.animate([from, to], { duration: ms, easing, delay, fill: 'backwards' });
+}
+let glyphEl = null, glyphWas = null; // the glyph, and the layout it last moved to (null while hidden)
+function glyphNode() {
+  if (!glyphEl) {
+    glyphEl = document.createElement('span');
+    glyphEl.className = 'glyph';
+    glyphEl.innerHTML = ['base', 'over'].map(role => `<span class="fig ${role}"><i class="bd"></i><i class="hd"></i></span>`).join('') + '<i class="even"></i>';
+  }
+  return glyphEl;
+}
+// lay: glyphLayout(), or null for nothing to compare; tip: what it shows, in words.
+function drawGlyph(lay, tip, animate) {
+  const box = glyphNode(), was = glyphWas, d = animate ? GDUR : {};
+  glyphWas = lay;
+  if (lay) { box.setAttribute('role', 'img'); box.setAttribute('aria-label', tip); box.dataset.tip = tip; box.removeAttribute('aria-hidden'); }
+  else { box.removeAttribute('role'); box.removeAttribute('aria-label'); delete box.dataset.tip; box.setAttribute('aria-hidden', 'true'); }
+  if (JSON.stringify(lay) === JSON.stringify(was)) return; // nothing moved: leave any change in flight alone
+  for (const role of ['base', 'over']) {
+    const f = box.querySelector('.fig.' + role), bd = f.firstChild, hd = f.lastChild;
+    if (!lay) { // both shrink away together, a person's head just ahead of the shoulders
+      const person = was.shape === 'person';
+      if (person) tween(hd, NO_HEAD, d.headOut, 'ease-in');
+      tween(f, { transform: `${was.figs[role].t} ${SHAPE[was.shape].exit}`, opacity: '0' }, d.exit, 'ease-in', person && d.headOut ? d.headOut * 0.4 : 0);
+      continue;
+    }
+    const t = lay.figs[role], line = `rgb(${GLYPH_RGB[role]})`, shape = SHAPE[lay.shape];
+    const paint = { backgroundColor: t.solid ? line : `rgba(${GLYPH_RGB[role]}, 0.14)`, borderColor: line };
+    f.style.zIndex = t.z;
+    if (!was) { // the larger city's figure arrives first, the smaller one just after
+      const lag = role === lay.bigRole ? 0 : d.enterLag || 0;
+      tween(bd, { ...shape.body, ...paint }, 0);
+      tween(hd, { ...NO_HEAD, ...paint }, 0);
+      tween(hd, shape.head, d.head, POP, lag + d.headEnter); // a person's head pops on once the shoulders are up
+      if (f.getAnimations) f.getAnimations().forEach(a => a.cancel());
+      Object.assign(f.style, { transform: t.t, opacity: '1' });
+      if (d.enter && !REDUCED && f.animate) f.animate([{ transform: `${t.t} ${shape.enter}`, opacity: 0 }, { transform: t.t, opacity: 1 }], { duration: d.enter, easing: SPRING, delay: lag, fill: 'backwards' });
+      continue;
+    }
+    if (was.shape === lay.shape) {
+      tween(bd, { ...shape.body, ...paint }, d.paint, 'ease');
+      tween(hd, { ...shape.head, ...paint }, d.paint, 'ease');
+    } else if (lay.shape === 'person') { // the sides draw in to shoulders; a beat later the head pops on
+      tween(bd, { ...shape.body, ...paint }, d.morph, SNAP);
+      tween(hd, { ...shape.head, ...paint }, d.head, POP, d.headDelay);
+    } else { // the head sinks first, then the shoulders square off
+      tween(hd, { ...shape.head, ...paint }, d.headOut, 'ease-in');
+      tween(bd, { ...shape.body, ...paint }, d.morph, SNAP, d.headOut && d.headOut * 0.4);
+    }
+    tween(f, { transform: t.t, opacity: '1' }, d.move, SPRING);
+  }
+  // The striped square of two nearly equal cities lies over both figures. It fades in once the squares
+  // have met (from people, once they have squared off) and fades out before they part or fold into people.
+  const ev = box.querySelector('.even'), on = !!(lay && lay.even), wasOn = !!(was && was.even);
+  if (!lay) { if (wasOn) tween(ev, { transform: SHAPE.square.exit, opacity: '0' }, d.exit, 'ease-in'); }
+  else if (!was) {
+    if (ev.getAnimations) ev.getAnimations().forEach(a => a.cancel());
+    Object.assign(ev.style, { transform: 'none', opacity: on ? '1' : '0' });
+    if (on && d.enter && !REDUCED && ev.animate) ev.animate([{ transform: SHAPE.square.enter, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: d.enter, easing: SPRING, delay: d.enterLag, fill: 'backwards' });
+  } else if (on !== wasOn) {
+    if (on) tween(ev, { transform: 'none', opacity: '1' }, d.paint, 'ease-out', was.shape === 'person' ? d.headOut + d.morph * 0.5 : d.move * 0.25);
+    else tween(ev, { transform: 'none', opacity: '0' }, d.headOut, 'ease-in');
+  }
+}
 // The city list is grouped by country, countries and their cities each in alphabetical order.
 const BY_COUNTRY = (() => {
   const m = new Map();
@@ -1446,7 +1691,7 @@ const BY_COUNTRY = (() => {
   return [...m];
 })();
 const cityOptions = sel => BY_COUNTRY.map(([country, cs]) => `<optgroup label="${country}">${cs.map(o => `<option value="${o.id}" ${o.id === sel ? 'selected' : ''}>${o.name}</option>`).join('')}</optgroup>`).join('');
-let lastHero = null, shown = null, lastStat = null;
+let shown = null;
 function renderCities() {
   const a = V.base, b = V.over;
   // On a swap the two cards trade places and carry their numbers and labels with them; on any other
@@ -1454,7 +1699,7 @@ function renderCities() {
   const swapped = !!shown && shown.base === state.over && shown.over === state.base;
   const keyOf = role => (swapped ? (role === 'base' ? 'over' : 'base') : role);
   if (swapped) {
-    for (const m of [lastNum, lastText, lastCount]) for (const k of ['km', 'current', 'name', 'preset']) {
+    for (const m of [figs, lastText, lastCount]) for (const k of ['km', 'current', 'name', 'preset']) {
       const x = m.get(k + '-base'), y = m.get(k + '-over');
       m.set(k + '-base', y);
       m.set(k + '-over', x);
@@ -1464,33 +1709,28 @@ function renderCities() {
   const card = role => {
     const v = V[role], c = v.c, s = selState(c.id), custom = s.preset === 'custom';
     const current = custom ? `Custom, ${v.eff.length} ${v.eff.length === 1 ? 'area' : 'areas'}` : c.presets.find(p => p.id === s.preset).label;
+    const pop = state.stat === 'pop';
     return `<div class="city ${role}" data-role="${role}" data-flip="card-${keyOf(role)}">
       <div class="city-top"><span class="role-ic" role="img" aria-label="${ROLE_NAME[role]}" data-tip="${ROLE_TIP[role]}">${ICON[role]}</span>
         <select class="sel name" data-act="city" aria-label="${ROLE_NAME[role]} city">${cityOptions(c.id)}</select>
         ${pickable(c.id) ? `<div class="seg icons" data-key="preset-${keyOf(role)}" role="group" aria-label="What counts as ${c.name}">
-          <button data-act="edit" class="${custom ? 'on' : ''}" data-tip="Pick areas yourself" aria-label="Pick areas yourself">${ICON.edit}</button>
-          ${c.presets.map((p, i) => `<button data-act="preset" data-preset="${p.id}" class="${s.preset === p.id ? 'on' : ''}" data-tip="${esc(p.label)}, ${fmtKm2(p.area)}" aria-label="${esc(p.label)}">${extentIcon(i, c.presets.length)}</button>`).join('')}</div>` : ''}</div>
+          ${hasAreas(c.id) ? `<button data-act="edit" class="${custom ? 'on' : ''}" data-tip="Pick areas yourself" aria-label="Pick areas yourself">${ICON.edit}</button>` : ''}
+          ${c.presets.map((p, i) => `<button data-act="preset" data-preset="${p.id}" class="${s.preset === p.id ? 'on' : ''}" data-tip="${esc(p.label)}" aria-label="${esc(p.label)}">${extentIcon(i, c.presets.length)}</button>`).join('')}</div>` : ''}</div>
       <div class="city-sub">
         <span class="current" data-tip="${esc(current)}">${esc(current)}</span>
-        <span class="km"><span class="num">${fmtNum(statOf(v))}</span><small> km²<span class="built${state.stat === 'built' ? '' : ' off" aria-hidden="true'}"> built</span></small></span></div>
+        <span class="km"${pop ? ` data-tip="${esc(c.popNote)}"` : ''}>${sizeFig('km-' + role, v, u => `<small>${esc(u)}</small>`)}</span></div>
     </div>`;
   };
-  let eq = '<span class="note">Nothing to compare yet.</span>', glyph = '', squares = null, bigRole = '', r = 0;
+  let eq = '<span class="note">Nothing to compare yet.</span>', lay = null, tip = '', r = 0;
   if (statOf(a) > 0 && statOf(b) > 0) {
-    const [big, small] = statOf(a) >= statOf(b) ? [a, b] : [b, a], smallRole = big === a ? 'over' : 'base';
-    bigRole = big === a ? 'base' : 'over';
+    const [big, small] = statOf(a) >= statOf(b) ? [a, b] : [b, a], smallRole = big === a ? 'over' : 'base', bigRole = big === a ? 'base' : 'over';
     r = statOf(big) / statOf(small);
-    const side = Math.max(4, Math.round(30 * Math.sqrt(1 / r))); // the smaller city as a square inside the larger, to true area
-    squares = { base: glyphSquare('base', bigRole === 'base', side), over: glyphSquare('over', bigRole === 'over', side) };
-    glyph = `<span class="glyph" role="img" aria-label="${small.c.name} inside ${big.c.name}, to scale" data-tip="${small.c.name} inside ${big.c.name}, drawn to scale">${['base', 'over'].map(k => `<i class="${k}" style="${cssText(squares[k])}"></i>`).join('')}</span>`;
-    eq = `<b class="${bigRole}" data-flip="eq-${bigRole}">${big.c.name}</b> ${r < 1.05 ? '≈' : `= <strong><span class="num">${fmtRatio(r)}</span>×</strong>`} <b class="${smallRole}" data-flip="eq-${smallRole}">${small.c.name}</b>`;
+    lay = glyphLayout(state.stat, bigRole, r);
+    tip = state.stat === 'pop' ? `${small.c.name}'s population beside ${big.c.name}'s, to scale`
+      : lay.even ? `${big.c.name} and ${small.c.name}, nearly the same size` : `${small.c.name} inside ${big.c.name}, drawn to scale`;
+    eq = `<b class="${bigRole}" data-flip="eq-${bigRole}">${big.c.name}</b> ${r < 1.05 ? '≈' : `= <strong>${figure('ratio', 'ratio', r, '×')}</strong>`} <b class="${smallRole}" data-flip="eq-${smallRole}">${small.c.name}</b>`;
   }
   setSeg($('#stat-seg'), btn => btn.dataset.stat === state.stat);
-  const sqNow = {}; // squares caught mid-animation by this re-render
-  for (const k of ['base', 'over']) {
-    const old = $(`#cities .glyph i.${k}`);
-    if (old && old.getAnimations().length) { const cs = getComputedStyle(old); sqNow[k] = { transform: cs.transform, backgroundColor: cs.backgroundColor, zIndex: cs.zIndex }; }
-  }
   const panel = $('#panel'), seen = !!$('#cities').dataset.seen, h0 = seen ? panel.offsetHeight : 0; // no growing-in on first load
   // A card whose new city has no slider lets the old one fade out where it stood (a swap carries it along instead).
   const oldSeg = {};
@@ -1499,11 +1739,16 @@ function renderCities() {
     if (seg) oldSeg[role] = { seg, top: seg.offsetTop };
   }
   // the two names are keyed by role, so when the larger city changes they trade places
-  flip($('#cities'), () => swapHtml($('#cities'), `<div class="hero">${glyph}<div class="eq">${eq}</div></div>
-    <div class="pair">${card('base')}<div class="divider"><button class="swap" data-act="swap" aria-label="Swap base and overlay" data-tip="Swap base and overlay">${ICON.swap}</button></div>${card('over')}</div>`));
+  flip($('#cities'), () => {
+    swapHtml($('#cities'), `<div class="hero"><span class="glyph-slot"></span><div class="eq">${eq}</div></div>
+    <div class="pair">${card('base')}<div class="divider"><button class="swap" data-act="swap" aria-label="Swap base and overlay" data-tip="Swap base and overlay">${ICON.swap}</button></div>${card('over')}</div>`);
+    $('#cities .glyph-slot').replaceWith(glyphNode()); // the same glyph as before, still where it was
+    mountFigures($('#cities')); // the figures roll from what they showed
+  });
+  drawGlyph(lay, tip, seen);
   grow(panel, h0);
 
-  // numbers count, texts cross-fade, slider items come and go
+  // texts cross-fade, slider items come and go (the figures roll in mountFigures)
   for (const role of ['base', 'over']) {
     const el = $(`#cities .city.${role}`), seg = el.querySelector('.seg'), was = oldSeg[role];
     el.dataset.flip = 'card-' + role; // back to plain keys after a swap
@@ -1520,30 +1765,10 @@ function renderCities() {
         setTimeout(() => ghost.remove(), 190);
       }
     }
-    tweenNum(el.querySelector('.num'), 'km-' + role, statOf(V[role]), fmtNum);
     swapText(el.querySelector('.sel.name'), 'name-' + role, V[role].c.name);
     swapText(el.querySelector('.current'), 'current-' + role);
-    // On the statistic toggle the word "built" fades while it still has its room, and the line slides
-    // to close or open that room afterwards or before, so nothing is ever clipped mid-word.
-    const word = el.querySelector('.km .built'), w = word.scrollWidth + 'px', on = state.stat === 'built', ease = 'cubic-bezier(0.4, 0, 0.2, 1)';
-    if (lastStat && lastStat !== state.stat) {
-      play(word, on
-        ? [{ width: '0px', opacity: 0, easing: ease }, { width: w, opacity: 0, offset: 0.55 }, { width: w, opacity: 1 }]
-        : [{ width: w, opacity: 1 }, { width: w, opacity: 0, offset: 0.4, easing: ease }, { width: '0px', opacity: 0 }], 300, 'linear');
-    }
     if (seg) segItems(seg, 'preset-' + role); else lastCount.delete('preset-' + role);
   }
-  const num = $('#cities .eq .num');
-  if (num) tweenNum(num, 'ratio', r, fmtRatio); else lastNum.delete('ratio');
-
-  lastStat = state.stat;
-
-  // each square eases from where it is (mid-change if clicked again quickly) to its new size and opacity
-  for (const k of ['base', 'over']) {
-    const sq = $(`#cities .glyph i.${k}`), from = sqNow[k] || (lastHero && lastHero[k]);
-    if (sq && from && squares && cssText(from) !== cssText(squares[k])) play(sq, [from, squares[k]], 400, SNAP); // longer than the rest: the change is meant to be watched
-  }
-  lastHero = squares;
 }
 $('#stat-seg').addEventListener('click', e => {
   const b = e.target.closest('button[data-stat]');
@@ -1598,7 +1823,7 @@ $('#cities').addEventListener('click', e => {
 // ---------- panel: area picker ----------
 let pickerKey = null;
 function renderPicker() {
-  const v = V[edit], c = v.c, key = edit + ':' + c.id;
+  const v = V[edit], c = v.c, key = edit + ':' + c.id + ':' + (state.stat === 'pop'), pop = state.stat === 'pop';
   if (pickerKey !== key) {
     pickerKey = key;
     const groups = new Map();
@@ -1607,7 +1832,7 @@ function renderPicker() {
       if (!groups.has(g)) groups.set(g, []);
       groups.get(g).push(p);
     }
-    const row = p => `<label class="unit" data-name="${esc(c.unitText(p).toLowerCase())}"><input type="checkbox" data-act="unit" data-id="${p.id}"><span>${esc(c.unitText(p))}</span><small>${fmtKm2(p.area)}</small></label>`;
+    const row = p => `<label class="unit" data-name="${esc(c.unitText(p).toLowerCase())}"><input type="checkbox" data-act="unit" data-id="${p.id}"><span>${esc(c.unitText(p))}</span><small>${pop ? fmtPop(p.pop) : fmtKm2(p.area)}</small></label>`;
     let list = '';
     for (const [g, us] of groups) {
       const full = us.filter(p => pickedAll(v, p)).length, some = us.some(p => pickedOf(v, p) > 0); // partly chosen groups start open
@@ -1640,7 +1865,7 @@ function renderPicker() {
     g.indeterminate = !g.checked && boxes.some(i => i.checked || i.indeterminate);
     d.querySelector('summary i').textContent = `${n}/${boxes.length}`;
   });
-  box.querySelector('.picker-foot span').innerHTML = `<b>${v.eff.length} ${v.eff.length === 1 ? 'area' : 'areas'}</b> · ${fmtKm2(v.area)}`;
+  box.querySelector('.picker-foot span').innerHTML = `<b>${v.eff.length} ${v.eff.length === 1 ? 'area' : 'areas'}</b> · ${pop ? fmtPop(v.pop) + ' people' : fmtKm2(v.area)}`;
 }
 // Show the whole city being picked from, not just its current selection.
 function fitCity(role, animate = true) {
@@ -1703,8 +1928,22 @@ function placeThumb(seg, animate) {
   if (!animate) { thumb.getBoundingClientRect(); thumb.style.transition = ''; }
 }
 function setSeg(seg, match, animate = true) {
+  const was = onIndex(seg);
   seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', match(b)));
   placeThumb(seg, animate);
+  if (animate) foldLabels(seg, was);
+}
+const onIndex = seg => [...seg.querySelectorAll('button')].findIndex(b => b.classList.contains('on'));
+// A labeled control (.seg.labeled) shows the words of the chosen option only. When the choice moves,
+// the new option's words open out and the old one's fold away, on the thumb's own timing, so the
+// buttons and everything after them in the row move with the thumb instead of jumping.
+function foldLabels(seg, was) {
+  seg.querySelectorAll('button').forEach((b, i) => {
+    const l = b.querySelector('.seg-txt'), on = b.classList.contains('on');
+    if (!l || on === (i === was)) return;
+    const open = { width: l.scrollWidth + 'px', marginLeft: '6px', opacity: 1 }, shut = { width: '0px', marginLeft: '0px', opacity: 0 };
+    play(l, on ? [shut, open] : [open, shut], 280, 'cubic-bezier(0.34, 1.3, 0.64, 1)'); // as .seg .thumb in style.css
+  });
 }
 window.addEventListener('resize', () => $$('.seg').forEach(seg => placeThumb(seg, false)));
 
@@ -1732,27 +1971,35 @@ function renderOptions() {
   $('#opts').innerHTML =
     `<label class="opt"><span>Overlay fill</span><input type="range" min="0" max="70" value="${Math.round(state.fill * 100)}" data-opt="fill"></label>`
     + (state.street ? `<label class="opt"><span>Street map style</span><select class="sel" data-opt="style">${Object.entries(TILES).map(([k, t]) => `<option value="${k}" ${state.style === k ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>` : '')
-    + sw('rings', 'Distance rings around the overlay centre')
     + sw('snap', 'Snap pins together when dragging')
-    + (state.snap ? sw('snapSound', 'Pop when they snap') : '')
-    + (state.snap && state.noSnap.length ? `<div class="opt"><span>${state.noSnap.length === 1 ? 'One pair' : state.noSnap.length + ' pairs'} kept apart</span><button class="btn sm" data-act="resnap">Allow again</button></div>` : '')
-    + '<div class="opt"><span>Overlay position</span><button class="btn sm" data-act="recenter">Re-centre</button></div>'
-    + '<p class="note">Routes come from OSRM (car, bike, walking; no public transport). Address search uses Photon and OpenStreetMap Nominatim. Boundaries: Geoportal Berlin, Stadt Wien (data.wien.gv.at), City of Vancouver, Jerusalem Transportation Master Plan Team (neighbourhoods), OCHA and Bimkom (the 1949 Green Line), OpenStreetMap contributors.</p>';
+    + (state.snap && state.noSnap.length ? `<div class="opt"><span>${state.noSnap.length === 1 ? 'One pair' : state.noSnap.length + ' pairs'} kept apart</span><button class="btn sm" data-act="resnap">Allow again</button></div>` : '');
 }
 $('#opts').addEventListener('input', e => {
   const t = e.target, k = t.dataset.opt;
   if (!k) return;
   if (k === 'fill') { state.fill = t.value / 100; drawRole('over'); relabel(); save(); return; }
-  if (k === 'snapSound') { state.snapSound = t.checked; save(); if (t.checked) pop(true); return; }
   state[k] = t.type === 'checkbox' ? t.checked : t.value;
   update();
 });
 $('#opts').addEventListener('click', e => {
-  if (e.target.closest('button[data-act="resnap"]')) { state.noSnap = []; renderOptions(); save(); return; }
-  if (!e.target.closest('button[data-act="recenter"]')) return;
-  const a = city[state.base].center, b = city[state.over].center;
-  glideOverlay({ a: { lat: a[0], lng: a[1] }, b: { lat: b[0], lng: b[1] } });
+  if (e.target.closest('button[data-act="resnap"]')) { state.noSnap = []; renderOptions(); save(); }
 });
+// Where the data comes from: folded away behind the i in the popover's corner, which opens it under
+// the options. Made here rather than in the page, so a cached copy of the page gets it too.
+$('#opts-pop h2').insertAdjacentHTML('afterend', `<button id="opts-info" class="icon-btn" aria-label="Data sources" data-tip="Data sources" aria-expanded="false" aria-controls="opts-note">${ICON.info}</button>`);
+$('#opts-pop').insertAdjacentHTML('beforeend', '<div id="opts-note"><div><p class="note">Routes come from OSRM (car, bike, walking; no public transport). Address search uses Photon and OpenStreetMap Nominatim. Boundaries: Geoportal Berlin, Stadt Wien (data.wien.gv.at), City of Vancouver, Jerusalem Transportation Master Plan Team (neighbourhoods), OCHA and Bimkom (the 1949 Green Line), OpenStreetMap contributors.</p></div></div>');
+function toggleSources(show = !$('#opts-note').classList.contains('open')) {
+  const btn = $('#opts-info'), note = $('#opts-note'), pop = $('#opts-pop');
+  note.classList.toggle('open', show);
+  btn.classList.toggle('on', show);
+  btn.setAttribute('aria-expanded', show);
+  if (!show) return;
+  lowerSheet(); // it is down already unless it came back up under the open popover
+  // on a short screen the popover scrolls: once the note has opened, bring it into view
+  const reveal = () => { if (note.classList.contains('open')) pop.scrollTo({ top: pop.scrollHeight, behavior: REDUCED ? 'auto' : 'smooth' }); };
+  if (REDUCED) reveal(); else note.addEventListener('transitionend', reveal, { once: true });
+}
+$('#opts-info').addEventListener('click', () => toggleSources());
 
 // ---------- commutes and pins: listed in a card that grows out of the plus, added and edited in a dialog ----------
 const commuteById = id => state.commutes.find(c => c.id === id);
@@ -1793,18 +2040,41 @@ function rowHtml(x) {
 }
 function syncRingButtons() {
   for (const b of document.querySelectorAll('#items button.ring-btn')) {
-    const on = b.dataset.ring === state.ringPin;
+    const on = state.pois && b.dataset.ring === state.ringPin; // hidden with the pins: the button then brings both back
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', on);
     b.dataset.tip = on ? 'Hide distance rings' : 'Show distance rings';
   }
 }
 function toggleRings(id) {
-  state.ringPin = state.ringPin === id ? null : id; // picking one pin drops the rings of any other
-  syncRingButtons();
+  state.ringPin = state.pois && state.ringPin === id ? null : id; // picking one pin drops the rings of any other
+  if (!state.pois) { state.pois = true; drawPlaces(); } // rings go around a pin that shows
+  syncPois();
   drawRings();
   save();
 }
+// The eye in the card's header takes the pins and commutes off the map and puts them back; the card
+// keeps listing them, a little fainter. While they are hidden the overlay does not snap to them, and
+// saving one, or asking for a pin's rings, brings them all back.
+function syncPois() {
+  const b = $('#poi-btn'), on = !!state.pois;
+  if (b.dataset.on !== String(on)) b.innerHTML = on ? ICON.eye : ICON.eyeOff;
+  b.dataset.on = on;
+  b.setAttribute('aria-pressed', on);
+  b.dataset.tip = on ? 'Hide them on the map' : 'Show them on the map';
+  $('#places').classList.toggle('poi-off', !on);
+  syncRingButtons();
+}
+$('#poi-btn').addEventListener('click', e => {
+  const b = e.currentTarget;
+  state.pois = !state.pois;
+  syncPois();
+  play(b.firstChild, [{ transform: 'scale(0.5)', opacity: 0 }, { transform: 'none', opacity: 1 }], 260);
+  if (b.matches(':hover, :focus-visible')) showTip(b); // the tip now says what a second click does
+  drawRings();
+  drawPlaces();
+  save();
+});
 // The card is one surface that changes shape, the way Framer Motion's layout animations work: the
 // plus stays put in its corner and the card grows out of it. Its width and corners spring from the
 // old shape to the new one. A part that arrives (the list) opens to its height and fades in; a part that leaves fades out and closes, and stays laid out until it is gone, so nothing under it
@@ -1866,6 +2136,7 @@ function renderPlaces() {
   const rows = [...state.commutes, ...state.pins].filter(x => roleOf(x.city)).sort((x, y) => order(x) - order(y)); // others stay stored
   const empty = !rows.length, unfolded = placesOpen(), items = rows.map(rowHtml).join('');
   const sig = [empty, unfolded, items].join('\n');
+  syncPois();
   if (sig === placesSig) return; // called after every change and drag; most leave the card as it is
   const box = $('#places'), body = $('#places-body'), head = $('#places-head'), listWas = body.getClientRects().length > 0;
   morph(box, () => {
@@ -1876,7 +2147,6 @@ function renderPlaces() {
     if (empty) { head.removeAttribute('aria-expanded'); head.setAttribute('aria-haspopup', 'dialog'); head.setAttribute('aria-label', 'Points of interest: add a pin or a commute'); }
     else { head.setAttribute('aria-expanded', unfolded); head.removeAttribute('aria-haspopup'); head.removeAttribute('aria-label'); }
     if (empty) head.dataset.tip = 'Points of interest: the pins and commutes you add'; else delete head.dataset.tip;
-    $('#places-count').textContent = rows.length;
     const render = () => { $('#items').innerHTML = items; syncRingButtons(); };
     if (listWas && !body.hidden) flip($('#items'), render); // rows already in view move to their new places
     else { render(); $('#items').dataset.seen = '1'; } // the list fades in as a whole
@@ -1902,7 +2172,7 @@ const citySeg = x => `<div class="seg" data-key="city" data-k="city" role="group
 function placeField(x, kind, value, hint, mark, key, drop) {
   return `<div class="end${drop ? ' drop' : ''}" data-k="${key}" data-xf>${mark}
       <input type="search" class="field ${mark ? '' : 'bare'}" data-place="${kind}" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest" placeholder="${hint}" aria-label="${hint}" value="${esc(value)}" title="${esc(value)}" ${NOFILL}>
-      ${drop ? `<button class="icon-btn" data-act="to-pin" aria-label="Remove the destination" data-tip="Remove the destination: back to a pin">${ICON.x}</button>` : ''}
+      ${drop ? `<button class="icon-btn drop-x" data-act="to-pin" aria-label="Remove the destination" data-tip="Remove the destination: back to a pin">${ICON.x}</button>` : ''}
       <button class="icon-btn" data-act="pick" data-place="${kind}" aria-label="Pick on the map" data-tip="Pick on the map">${ICON.pin}</button></div>`;
 }
 // Done needs a place: the pin's spot, or both ends of a commute. Words typed but never picked don't count.
@@ -1916,23 +2186,30 @@ function renderModal() {
   if (!x) return;
   const pin = !!x.icon, role = roleOf(x.city);
   // The badge, in the city's colour, sits beside the title it stands for.
-  const nameRow = (hint, label, icon) => `<div class="name-row"><span class="badge">${icon}</span>
-       <input type="search" class="field" data-field="name" placeholder="${hint}" aria-label="${label}" value="${esc(x.name || '')}" ${NOFILL}></div>`;
-  // A pin and a commute share a layout: the commute's mode takes the icons' place, its start takes the
-  // pin's place, and its destination fills the empty slot under it ("Add a destination").
+  // A commute's row ends with its mode: icon, title, then how you travel.
+  const nameRow = (hint, label, icon, end = '') => `<div class="name-row"><span class="badge">${icon}</span>
+       <input type="search" class="field" data-field="name" placeholder="${hint}" aria-label="${label}" value="${esc(x.name || '')}" ${NOFILL}>${end}</div>`;
+  // What the dialog holds, as a slider: a commute, or a pin. Choosing the other reshapes it (turnInto).
+  const kindSeg = `<div class="seg labeled" data-key="kind" data-k="kind" role="group" aria-label="Commute or pin">${[['commute', 'Commute', ICON.route], ['pin', 'Pin', ICON.pin]].map(([k, l, svg]) => {
+    const on = (k === 'pin') === pin;
+    return `<button data-act="kind" data-kind="${k}" class="${on ? 'on' : ''}" aria-label="${l}"${on ? '' : ` data-tip="${l}"`}>${svg}<span class="seg-txt">${l}</span></button>`;
+  }).join('')}</div>`;
+  const modeSeg = `<div class="seg icons" data-key="mode" data-k="mode" data-fold=".name-row" role="group" aria-label="How you travel">${Object.entries(MODE_LABEL).map(([k, l]) => `<button data-act="mode" data-mode="${k}" class="${k === x.mode ? 'on' : ''}" aria-label="${l}" data-tip="${l}">${MODE_ICON[k]}</button>`).join('')}</div>`;
+  // The pin's icons carry no tooltip: what each one stands for is the user's to decide.
+  // A pin and a commute share a layout, row for row, so the dialog keeps its height between them: the
+  // commute's mode joins the title row, its start takes the pin's place, and its destination takes the
+  // slot of the pin's icons, which are the field's size (reshape morphs one into the other).
   const body = pin
     ? `${nameRow('What to call it, e.g. Home', 'Pin title', PIN_ICONS[x.icon] || PIN_ICONS.pin)}
-       <div class="icon-grid" data-k="icons" role="group" aria-label="Icon">${Object.entries(PIN_ICONS).map(([k, svg]) => `<button data-act="icon" data-icon="${k}" class="${k === (x.icon || 'pin') ? 'on' : ''}" aria-label="${k}" data-tip="${k[0].toUpperCase() + k.slice(1)}">${svg}</button>`).join('')}</div>
        ${placeField(x, 'at', x.label || '', 'Where: search for a place', '', 'first')}
-       <button class="add-to" data-act="to-commute" data-k="second" data-xf><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add a destination<small>makes it a commute</small></button>`
-    : `${nameRow('What to call it, e.g. Home to work', 'Commute title', ICON.route)}
-       <div class="ed-row" data-k="mode"><div class="seg" data-key="mode" role="group" aria-label="How you travel">${Object.entries(MODE_LABEL).map(([k, l]) => `<button data-act="mode" data-mode="${k}" class="${k === x.mode ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+       <div class="icon-grid" data-k="second" data-xf role="group" aria-label="Icon">${Object.entries(PIN_ICONS).map(([k, svg]) => `<button data-act="icon" data-icon="${k}" class="${k === (x.icon || 'pin') ? 'on' : ''}" aria-label="${k}">${svg}</button>`).join('')}</div>`
+    : `${nameRow('e.g. Home to work', 'Commute title', ICON.route, modeSeg)}
        ${placeField(x, 'from', x.from ? x.from.label : '', 'From: search for a place', '<span class="mark from"></span>', 'first')}
        ${placeField(x, 'to', x.to ? x.to.label : '', 'To: search for a place', '<span class="mark to"></span>', 'second', true)}
        <div class="summary" data-k="summary">${summary(x)}</div>`;
   const modal = $('#modal'), old = modal.querySelector('.badge'), from = old && getComputedStyle(old).backgroundColor;
   modal.className = role;
-  swapHtml(modal, `<div class="modal-head"><h2 data-k="title" data-xf>${pin ? 'Pin' : 'Commute'}</h2>${citySeg(x)}
+  swapHtml(modal, `<div class="modal-head">${kindSeg}${citySeg(x)}
       <button class="icon-btn" data-act="cancel" aria-label="Cancel" data-tip="Cancel">${ICON.x}</button></div>
     <div class="editor">${body}
       <div class="ed-foot" data-k="foot">${draft.isNew ? '' : '<button class="btn sm quiet" data-act="del">Remove</button>'}
@@ -1983,12 +2260,16 @@ function reshape(box, change) {
   change();
   if (REDUCED || !box.animate || document.hidden) return;
   const b1 = box.getBoundingClientRect(), seen = new Set();
-  const ghost = ({ el, at }) => { // the old part, back where it stood, fading out; it can't be used
+  const disarm = el => { // an old part kept on screen while it goes: it can't be used or found
     el.inert = true;
+    el.style.pointerEvents = 'none';
     for (const n of [el, ...el.querySelectorAll('[data-k], [data-act], [data-place], [data-field]')]) for (const a of ['data-k', 'data-act', 'data-place', 'data-field']) n.removeAttribute(a);
-    Object.assign(el.style, { position: 'absolute', left: at[0] + 'px', top: at[1] + 'px', width: at[2] + 'px', margin: 0, pointerEvents: 'none' });
+  };
+  const ghost = ({ el, at }, delay = 0) => { // the old part, back where it stood, fading out
+    disarm(el);
+    Object.assign(el.style, { position: 'absolute', left: at[0] + 'px', top: at[1] + 'px', width: at[2] + 'px', margin: 0 });
     box.append(el);
-    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease-in', fill: 'forwards' }).onfinish = () => el.remove();
+    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, delay, easing: 'ease-in', fill: 'forwards' }).onfinish = () => el.remove();
   };
   if (Math.abs(b1.height - b0.height) > 1) {
     box.style.overflow = 'hidden'; // no scroll bar while it springs
@@ -1998,18 +2279,67 @@ function reshape(box, change) {
   for (const el of keyed()) {
     const k = el.dataset.k, was = before.get(k), [x, y] = rel(el, b1);
     seen.add(k);
+    if (!was && 'fold' in el.dataset) { fold(el, true); continue; }
     if (!was) { el.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: 90, easing: SNAP, fill: 'backwards' }); continue; }
     const dx = was.at[0] - x, dy = was.at[1] - y, swap = 'xf' in el.dataset && was.html !== el.outerHTML;
+    // a pin's icons and a commute's To field: the tiles close up into the field, or it parts into them
+    if (swap && was.el.matches('.icon-grid')) {
+      tileBar(was.el, true, { duration: 240, easing: SNAP, fill: 'forwards' });
+      ghost(was, 200);
+      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay: 160, easing: 'ease-out', fill: 'backwards' });
+      continue;
+    }
+    if (swap && el.matches('.icon-grid')) {
+      ghost(was);
+      tileBar(el, false, { duration: SPRING_MS, delay: 90, easing: SPRING, fill: 'backwards' });
+      continue;
+    }
     const frames = [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }];
     if (swap) { ghost(was); frames[0].opacity = 0; frames[1].opacity = 1; }
     if (swap || Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) play(el, frames);
   }
-  for (const [k, was] of before) if (!seen.has(k)) ghost(was);
+  for (const [k, was] of before) {
+    if (seen.has(k)) continue;
+    const row = 'fold' in was.el.dataset && box.querySelector(was.el.dataset.fold);
+    if (!row) { ghost(was); continue; }
+    disarm(was.el);
+    row.append(was.el); // back at the end of its row, which it leaves by closing up
+    const a = fold(was.el, false);
+    if (a) a.onfinish = a.oncancel = () => was.el.remove(); else was.el.remove();
+  }
 }
-// "Add a destination" turns the pin in the dialog into a commute that starts where the pin was;
-// removing the destination turns it back. Only the copy in the dialog changes: Done keeps it, and
+// A part marked data-fold (a commute's mode, at the end of the title row; the attribute names the row)
+// opens out from nothing within its row, or closes up to nothing in it. What shares the row, the
+// title field, gives way to it or takes back the room as it goes, instead of jumping to its new width.
+function fold(el, open) {
+  const cs = getComputedStyle(el), gap = parseFloat(getComputedStyle(el.parentElement).columnGap) || 0;
+  const full = { width: el.offsetWidth + 'px', paddingLeft: cs.paddingLeft, paddingRight: cs.paddingRight, marginLeft: '0px', opacity: 1 };
+  const none = { width: '0px', paddingLeft: '0px', paddingRight: '0px', marginLeft: -gap + 'px', opacity: 0 };
+  el.style.overflow = 'hidden';
+  if (!open) return el.animate([full, none], { duration: 280, easing: SNAP, fill: 'forwards' }); // held shut until it is removed
+  const a = play(el, [none, full]);
+  if (a) a.onfinish = a.oncancel = () => { el.style.overflow = ''; };
+  return a;
+}
+// A row of tiles (the pin's icons) to or from one bar the colour of a field, in the same box: the gaps
+// shut, the tiles square off and take the field's colour, and the icons fade. The row's own rounded
+// corners round the bar's ends.
+function tileBar(row, toBar, timing) {
+  const field = getComputedStyle(document.documentElement).getPropertyValue('--soft').trim();
+  const ends = (a, b) => (toBar ? [a, b] : [b, a]);
+  row.style.overflow = 'hidden';
+  const a = row.animate(ends({ gap: getComputedStyle(row).columnGap }, { gap: '0px' }), timing);
+  for (const b of row.querySelectorAll('button')) {
+    const cs = getComputedStyle(b);
+    b.animate(ends({ borderRadius: cs.borderRadius, backgroundColor: cs.backgroundColor }, { borderRadius: '0px', backgroundColor: field }), timing);
+    if (b.firstElementChild) b.firstElementChild.animate(ends({ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.5)' }), timing);
+  }
+  a.onfinish = a.oncancel = () => { row.style.overflow = ''; }; // a hovered tile grows past it
+}
+// Choosing Commute turns the pin in the dialog into a commute that starts where the pin was;
+// choosing Pin, or removing the destination, turns it back. Only the copy in the dialog changes: Done keeps it, and
 // Cancel, Esc or a click outside leave the stored pin or commute as it was.
-function turnInto(kind) {
+function turnInto(kind, viaSlider) {
   const x = cur(), keep = draft.keep;
   if (!x || (kind === 'commute') === !x.icon) return;
   // words typed in a place field but never picked carry over to the field that takes its place
@@ -2046,7 +2376,7 @@ function turnInto(kind) {
     if (next) $(`#modal input[data-place="${next}"]`).focus({ preventScroll: true });
     const t0 = performance.now(), follow = () => { placeSug(); if (performance.now() - t0 < SPRING_MS) requestAnimationFrame(follow); };
     requestAnimationFrame(follow);
-  } else $('#modal [data-act="to-commute"]').focus({ preventScroll: true });
+  } else $(viaSlider ? '#modal [data-act="kind"].on' : '#modal .icon-grid .on').focus({ preventScroll: true }); // the icons stand where the X was
 }
 function cancelEditor() {
   closeSug();
@@ -2071,6 +2401,7 @@ function saveEditor() {
     if (state.ringPin === x.id) state.ringPin = null;
   }
   draft = null;
+  state.pois = true; // what was just added or changed shows, even if the rest was hidden
   update();
   if (!x.icon && done(x) && !x.route && !x.token) routeCommute(x);
 }
@@ -2103,7 +2434,7 @@ function setSummary(sum, x) {
   };
 }
 
-// Something new starts as a pin, in the city that has nothing yet; the dialog's "Add a destination"
+// Something new starts as a pin, in the city that has nothing yet; the dialog's Commute | Pin slider
 // turns it into a commute.
 function addItem(from) {
   const used = new Set([...state.pins, ...state.commutes].map(x => x.city));
@@ -2179,12 +2510,14 @@ function closeSug() {
 }
 const sugNote = (input, text) => openSug(input, `<p class="msg">${text}</p>`, null);
 // A commute's ends can be any of the saved pins in its city: they come first in the list, matched
-// on their name or address, and show up as soon as the field is focused.
+// on their name or address, and show up as soon as the field is focused. The pin the other end
+// already stands on is left out: a commute doesn't go from a place to itself.
 function pinHits(x, kind, q) {
   if (kind === 'at') return [];
   q = q.toLowerCase();
+  const other = x[kind === 'from' ? 'to' : 'from'];
   return state.pins
-    .filter(p => p.city === x.city && p.lat != null && (!q || (p.name || '').toLowerCase().includes(q) || (p.label || '').toLowerCase().includes(q)))
+    .filter(p => p.city === x.city && p.lat != null && !sameSpot(p, other) && (!q || (p.name || '').toLowerCase().includes(q) || (p.label || '').toLowerCase().includes(q)))
     .map(p => ({ lat: p.lat, lng: p.lng, label: p.name || p.label, pin: p }));
 }
 function showResults(x, kind, input, res) {
@@ -2277,15 +2610,18 @@ function setPick(p) { // p: { place } for the item in the dialog, or null
   update();
 }
 
-// Map options: a popover that drops from the top right, over the card, growing from its button.
+// Map options: a popover growing from its button, up over the panel (on phones down over the card).
+// On a phone the sheet steps down out of the popover's way while it is open, then back up.
+function lowerSheet() {
+  if (sheet.root && sheet.detent === 2) { sheet.lowered = true; stepSheet(1); }
+}
 function toggleOpts(show = $('#opts-pop').hidden) {
   const pop = $('#opts-pop'), btn = $('#opts-btn');
   pop.hidden = !show;
   btn.setAttribute('aria-expanded', show);
-  // On a phone the sheet steps down out of the popover's way while it is open, then back up.
-  if (show && sheet.root && sheet.detent === 2) { sheet.lowered = true; stepSheet(1); }
+  if (show) lowerSheet();
   if (!show && sheet.lowered) { sheet.lowered = false; if (sheet.detent === 1) stepSheet(2); }
-  if (!show) return;
+  if (!show) { toggleSources(false); return; } // it opens next time with the sources folded away
   const p = pop.getBoundingClientRect(), b = btn.getBoundingClientRect();
   pop.style.transformOrigin = `${b.left + b.width / 2 - p.left}px ${b.top + b.height / 2 - p.top}px`;
 }
@@ -2393,7 +2729,7 @@ $('#modal').addEventListener('click', e => {
     $('#modal .badge').innerHTML = PIN_ICONS[x.icon];
   } else if (act === 'pick') {
     setPick({ place: t.dataset.place });
-  } else if (act === 'to-commute') turnInto('commute');
+  } else if (act === 'kind') turnInto(t.dataset.kind, true);
   else if (act === 'to-pin') turnInto('pin');
 });
 $('#modal').addEventListener('input', e => {
@@ -2767,12 +3103,23 @@ stage.addEventListener('touchend', e => { if (twist && e.touches.length < 2) end
 stage.addEventListener('touchcancel', () => endTwist(), { capture: true, passive: true });
 
 // The compass shows only while the overlay is turned. Its needle points to the overlay's north, and a
-// click turns the overlay back.
+// click turns the overlay back. It opens out of the zoom buttons when the overlay turns, and folds back
+// into them, fading, once it is back on north; either way it carries on from where it is if it turns around.
 function renderCompass() {
-  const b = $('#znorth'), deg = state.rot || 0, show = !!deg;
-  if (b.hidden === show) {
-    b.hidden = !show;
-    if (show) play(b, [{ height: '0px', opacity: 0 }, { height: '34px', opacity: 1 }], 300, SNAP);
+  const b = $('#znorth'), deg = state.rot || 0, show = !!deg, shown = !b.hidden && !b.dataset.leaving;
+  if (show !== shown) {
+    const cs = getComputedStyle(b), from = b.hidden ? { height: '0px', opacity: 0 } : { height: cs.height, opacity: cs.opacity };
+    b.getAnimations().forEach(a => a.cancel());
+    b.hidden = false;
+    if (show) {
+      delete b.dataset.leaving;
+      play(b, [from, { height: '34px', opacity: 1 }], 300, SNAP);
+    } else {
+      b.dataset.leaving = '1';
+      const gone = () => { if (b.dataset.leaving) { b.hidden = true; delete b.dataset.leaving; } };
+      const a = play(b, [from, { height: '0px', opacity: 0 }], 220, 'ease-in');
+      if (a) a.onfinish = gone; else gone();
+    }
   }
   if (!show) return;
   b.firstChild.style.transform = `rotate(${deg}deg)`;
